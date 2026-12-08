@@ -370,8 +370,30 @@ export function SupplyIntelligenceTab({
           )}
 
           {simulation && (
-            <div className="rounded-md border border-amber-200 bg-amber-50 p-3 text-xs text-amber-900">
-              <strong>Active Simulation:</strong> {simulation.scenarioSummary}
+            <div className="rounded-md border border-amber-200 bg-amber-50 p-3 text-xs text-amber-900 space-y-2">
+              <div className="flex items-center justify-between">
+                <strong>Active Simulation (In-Memory — Production Inventory Unchanged):</strong>
+                <StatusBadge variant="warning">SIMULATED</StatusBadge>
+              </div>
+              <p>{simulation.scenarioSummary}</p>
+              <div className="grid grid-cols-2 gap-2 sm:grid-cols-4 pt-1 border-t border-amber-200/70">
+                <div>
+                  <span className="block text-[10px] text-amber-700">After: Critical Stockouts</span>
+                  <span className="font-mono font-semibold">{criticalForecasts.filter((f) => f.riskStatus === 'CRITICAL').length}</span>
+                </div>
+                <div>
+                  <span className="block text-[10px] text-amber-700">After: Expiry Risks</span>
+                  <span className="font-mono font-semibold">{wastageRisks.length}</span>
+                </div>
+                <div>
+                  <span className="block text-[10px] text-amber-700">After: Transfer Proposals</span>
+                  <span className="font-mono font-semibold">{transferProposals.length}</span>
+                </div>
+                <div>
+                  <span className="block text-[10px] text-amber-700">After: POs Needed</span>
+                  <span className="font-mono font-semibold">{purchaseOrders.length}</span>
+                </div>
+              </div>
             </div>
           )}
         </Card>

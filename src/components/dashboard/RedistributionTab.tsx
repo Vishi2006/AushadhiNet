@@ -46,6 +46,7 @@ export function RedistributionTab({
   const [briefs, setBriefs] = useState<Record<string, AIBrief>>({});
   const [loadingBriefId, setLoadingBriefId] = useState<string | null>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
+  const [impactProposal, setImpactProposal] = useState<TransferProposal | null>(null);
   const [feedback, setFeedback] = useState<{
     type: 'success' | 'error';
     message: string;
@@ -141,6 +142,12 @@ export function RedistributionTab({
   }
 
   async function handleUpdateOrderStatus(id: string, status: TransferStatus) {
+    if (
+      (status === 'approved' || status === 'completed' || status === 'cancelled') &&
+      !window.confirm(`Confirm transition of transfer order to ${status.replace('_', ' ').toUpperCase()}?`)
+    ) {
+      return;
+    }
     setBusyId(id);
     setFeedback(null);
     try {
@@ -272,19 +279,33 @@ export function RedistributionTab({
                     </div>
 
                     <p className="text-[11px] text-slate-500">
-                      Prevents{' '}
+                      Projected coverage:{' '}
                       <span className="font-medium text-slate-800">
-                        +{proposal.stockoutDaysPrevented} stockout days
+                        +{proposal.stockoutDaysPrevented} days
                       </span>{' '}
                       • Donor retains{' '}
                       <span className="font-medium text-slate-800">
                         {proposal.donorDaysRemainingAfter}d
                       </span>{' '}
-                      safety buffer
+                      safety buffer • {proposal.distanceKm} km straight-line
                     </p>
+                    {proposal.selectionReason && (
+                      <p className="text-[11px] text-teal-800">
+                        {proposal.selectionReason}
+                      </p>
+                    )}
                   </div>
 
                   <div className="flex flex-wrap items-center gap-2">
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      onClick={() => setImpactProposal(proposal)}
+                    >
+                      <FileText className="h-3.5 w-3.5" />
+                      Impact Report
+                    </Button>
+
                     <Button
                       size="sm"
                       variant="outline"
@@ -489,6 +510,57 @@ export function RedistributionTab({
           </div>
         )}
       </Card>
+
+      {/* Decision Impact Report Modal */}
+      {impactProposal && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 p-4">
+          <div className="w-full max-w-lg rounded-lg border border-slate-200 bg-white p-5 shadow-lg space-y-3 text-xs">
+            <div className="flex items-center justify-between border-b border-slate-200 pb-2.5">
+              <div>
+                <h3 className="text-sm font-semibold text-slate-900">
+                  Decision Impact Report (Projected)
+                </h3>
+                <p className="text-[11px] text-slate-500">
+                  Distinguishes projected impact from approved/completed actions.
+                </p>
+              </div>
+              <StatusBadge variant="warning">PROPOSED</StatusBadge>
+            </div>
+            <div className="grid grid-cols-2 gap-2.5">
+              <div><strong>Medicine:</strong> {impactProposal.medicineName}</div>
+              <div><strong>Proposed Qty:</strong> {impactProposal.quantity} units</div>
+              <div><strong>Donor:</strong> {impactProposal.donorFacilityName}</div>
+              <div><strong>Recipient:</strong> {impactProposal.recipientFacilityName}</div>
+              <div><strong>Donor Stock Remaining:</strong> {impactProposal.donorDaysRemainingAfter} days</div>
+              <div><strong>Recipient Stock After:</strong> {impactProposal.recipientDaysAfter} days</div>
+              <div><strong>Projected Coverage:</strong> +{impactProposal.stockoutDaysPrevented} days</div>
+              <div><strong>Projected Wastage Saved:</strong> {formatInr(impactProposal.rupeesSaved)}</div>
+              <div><strong>Batch &amp; Expiry:</strong> {impactProposal.batchNumber} ({impactProposal.daysUntilExpiry}d)</div>
+              <div><strong>Transport:</strong> {impactProposal.distanceKm} km (est. straight-line)</div>
+            </div>
+            {impactProposal.selectionReason && (
+              <div className="rounded border border-teal-200 bg-teal-50 p-2.5 text-teal-900">
+                <strong>Selection Reason:</strong> {impactProposal.selectionReason}
+              </div>
+            )}
+            {impactProposal.rejectedAlternatives && impactProposal.rejectedAlternatives.length > 0 && (
+              <div className="rounded border border-slate-200 bg-slate-50 p-2.5 text-slate-700">
+                <strong>Rejected Alternatives:</strong>
+                <ul className="list-disc pl-4 mt-1">
+                  {impactProposal.rejectedAlternatives.map((r, i) => (
+                    <li key={i}>{r}</li>
+                  ))}
+                </ul>
+              </div>
+            )}
+            <div className="flex justify-end pt-2 border-t border-slate-100">
+              <Button size="sm" variant="primary" onClick={() => setImpactProposal(null)}>
+                Close Report
+              </Button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

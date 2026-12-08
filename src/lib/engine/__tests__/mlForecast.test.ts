@@ -22,7 +22,7 @@ test('predictDemandSeries detects rising trend and produces bounded 14-day ML fo
   assert.equal(result.series.length, 44);
   assert.equal(result.trendDirection, 'RISING');
   assert.ok(result.trendPercent > 10);
-  assert.ok(result.modelAccuracyPct > 85);
+  assert.ok(result.modelAccuracyPct !== null && result.modelAccuracyPct > 85);
 
   const futurePoints = result.series.filter((p) => p.actual === null);
   assert.equal(futurePoints.length, 14);

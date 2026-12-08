@@ -218,6 +218,8 @@ export interface TransferProposal {
   stockoutDaysPrevented: number;
   donorDaysRemainingAfter: number;
   recipientDaysAfter: number;
+  selectionReason?: string;
+  rejectedAlternatives?: string[];
 }
 
 export interface PurchaseOrderDraft {

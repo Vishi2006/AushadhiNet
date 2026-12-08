@@ -113,6 +113,7 @@ export function solveRedistribution(params: {
     }
 
     const candidates: CandidateBatch[] = [];
+    const rejectedReasons = new Set<string>();
 
     for (const batch of batches) {
       if (batch.medicine_id !== medicine.id) continue;
@@ -124,6 +125,7 @@ export function solveRedistribution(params: {
 
       // Cold-chain compatibility for donor
       if (medicine.requires_cold_chain && !hasValidColdChain(donor)) {
+        rejectedReasons.add(`${donor.name} excluded: cold-chain storage unavailable`);
         continue;
       }
 
@@ -137,10 +139,16 @@ export function solveRedistribution(params: {
       const donorSafetyFloor = donorForecast.safetyStock14Days;
       const donorSurplus = currentDonorTotal - donorSafetyFloor;
 
-      if (donorSurplus <= 0) continue;
+      if (donorSurplus <= 0) {
+        rejectedReasons.add(`${donor.name} excluded: 14-day donor safety reserve would be breached`);
+        continue;
+      }
 
       const daysUntilExpiry = diffDays(referenceDate, batch.expiry_date);
-      if (daysUntilExpiry <= 0) continue; // Do not transfer already expired stock
+      if (daysUntilExpiry <= 0) {
+        rejectedReasons.add(`${donor.name} batch ${batch.batch_number} excluded: expired`);
+        continue;
+      }
 
       const expiryInfo = expiryMap.get(batch.id);
       const isExpiring = expiryInfo?.status === 'WASTAGE_RISK' || daysUntilExpiry <= 60;
@@ -242,6 +250,8 @@ export function solveRedistribution(params: {
         stockoutDaysPrevented,
         donorDaysRemainingAfter,
         recipientDaysAfter,
+        selectionReason: `${candidate.donor.name} selected: ${transferQty} transferable units (${candidate.distanceKm} km straight-line) while retaining ${donorDaysRemainingAfter}d safety reserve.${candidate.isExpiring ? ' Prioritized via FEFO expiry rescue.' : ''}`,
+        rejectedAlternatives: [...rejectedReasons].slice(0, 3),
       });
     }
   }

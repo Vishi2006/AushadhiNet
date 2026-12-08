@@ -275,9 +275,11 @@ export function AnalyticsHistoryTab({
             </div>
 
             <div className="rounded-md border border-slate-200 bg-slate-50 px-3 py-1.5">
-              <span className="text-slate-500">Backtest Accuracy: </span>
+              <span className="text-slate-500">Rolling Backtest: </span>
               <span className="font-mono font-semibold text-teal-800">
-                {mlResult.modelAccuracyPct}%
+                {mlResult.backtest.dataStatus === 'INSUFFICIENT_DATA'
+                  ? 'INSUFFICIENT DATA'
+                  : `${mlResult.modelAccuracyPct}% (MAE ${mlResult.backtest.mae}, RMSE ${mlResult.backtest.rmse})`}
               </span>
             </div>
 
@@ -316,7 +318,9 @@ export function AnalyticsHistoryTab({
               </div>
             </div>
             <StatusBadge variant="clinical">
-              Accuracy {mlResult.modelAccuracyPct}%
+              {mlResult.backtest.dataStatus === 'INSUFFICIENT_DATA'
+                ? 'INSUFFICIENT DATA'
+                : `Out-of-Sample ${mlResult.modelAccuracyPct}% (${mlResult.backtest.evaluationWindowDays}d test)`}
             </StatusBadge>
           </div>
 
