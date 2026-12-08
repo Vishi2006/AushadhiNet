@@ -6,6 +6,7 @@ export function getOpenRouterModel() {
     return null;
   }
 
+  const modelId = process.env.OPENROUTER_MODEL?.trim() || 'openrouter/free';
   const openrouter = createOpenRouter({ apiKey });
-  return openrouter('openrouter/free');
+  return openrouter(modelId);
 }
