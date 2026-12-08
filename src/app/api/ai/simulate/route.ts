@@ -2,6 +2,7 @@ import { generateObject } from 'ai';
 import { NextResponse } from 'next/server';
 import { z } from 'zod';
 import { getOpenRouterModel } from '@/lib/ai/openrouter';
+import { getAuthenticatedContext } from '@/lib/auth/serverAuth';
 
 const simulateRequestSchema = z.object({
   prompt: z.string().min(3),
@@ -96,6 +97,17 @@ function buildDeterministicSimulationFallback(
 }
 
 export async function POST(request: Request) {
+  const ctx = await getAuthenticatedContext();
+  if (!ctx) {
+    return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+  }
+  if (!ctx.permissions.canRunSimulation) {
+    return NextResponse.json(
+      { error: 'Forbidden: Network Coordinator or Super Admin role required' },
+      { status: 403 }
+    );
+  }
+
   let parsedInput: z.infer<typeof simulateRequestSchema>;
   try {
     const body = await request.json();

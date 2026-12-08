@@ -57,6 +57,23 @@ export async function POST(request: Request) {
 
   const admin = createAdminClient();
 
+  // Prevent duplicate active transfer proposals for the same batch & route
+  const { data: duplicate } = await admin
+    .from('transfer_orders')
+    .select('id')
+    .eq('donor_facility_id', input.donor_facility_id)
+    .eq('recipient_facility_id', input.recipient_facility_id)
+    .eq('batch_id', input.batch_id)
+    .in('status', ['proposed', 'pending_approval', 'approved', 'in_transit'])
+    .maybeSingle();
+
+  if (duplicate) {
+    return NextResponse.json(
+      { error: 'An active transfer order already exists for this batch and route' },
+      { status: 409 }
+    );
+  }
+
   const { data: order, error } = await admin
     .from('transfer_orders')
     .insert({
@@ -153,59 +170,29 @@ export async function PATCH(request: Request) {
     );
   }
 
-  // Reconcile inventory only when an authorized transfer transitions to 'completed'
-  if (status === 'completed' && existing.status !== 'completed') {
+  // Reconcile inventory atomically via Postgres RPC when transitioning to 'completed'
+  if (status === 'completed') {
     if (!ctx.permissions.canApproveTransfers && !ctx.permissions.canManageInventory) {
       return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
     }
 
-    const { data: batch } = await admin
-      .from('inventory_batches')
+    const { error: rpcErr } = await admin.rpc('complete_transfer_order', {
+      p_transfer_id: id,
+      p_actor_id: ctx.userId,
+      p_actor_role: ctx.permissions.primaryRole,
+    });
+
+    if (rpcErr) {
+      return NextResponse.json({ error: rpcErr.message }, { status: 400 });
+    }
+
+    const { data: completedOrder } = await admin
+      .from('transfer_orders')
       .select('*')
-      .eq('id', existing.batch_id)
+      .eq('id', id)
       .single();
 
-    if (!batch || batch.quantity < existing.quantity) {
-      return NextResponse.json(
-        { error: 'Insufficient donor batch quantity to complete transfer' },
-        { status: 400 }
-      );
-    }
-
-    await admin
-      .from('inventory_batches')
-      .update({
-        quantity: batch.quantity - existing.quantity,
-        updated_at: new Date().toISOString(),
-      })
-      .eq('id', batch.id);
-
-    const recBatchNumber = `${batch.batch_number}-TRF`;
-    const { data: existingRecBatch } = await admin
-      .from('inventory_batches')
-      .select('*')
-      .eq('facility_id', existing.recipient_facility_id)
-      .eq('medicine_id', existing.medicine_id)
-      .eq('batch_number', recBatchNumber)
-      .maybeSingle();
-
-    if (existingRecBatch) {
-      await admin
-        .from('inventory_batches')
-        .update({
-          quantity: existingRecBatch.quantity + existing.quantity,
-          updated_at: new Date().toISOString(),
-        })
-        .eq('id', existingRecBatch.id);
-    } else {
-      await admin.from('inventory_batches').insert({
-        facility_id: existing.recipient_facility_id,
-        medicine_id: existing.medicine_id,
-        batch_number: recBatchNumber,
-        quantity: existing.quantity,
-        expiry_date: batch.expiry_date,
-      });
-    }
+    return NextResponse.json({ ok: true, order: completedOrder });
   }
 
   const updateFields: Record<string, unknown> = {

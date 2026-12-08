@@ -2,6 +2,7 @@ import { generateObject } from 'ai';
 import { NextResponse } from 'next/server';
 import { z } from 'zod';
 import { getOpenRouterModel } from '@/lib/ai/openrouter';
+import { getAuthenticatedContext } from '@/lib/auth/serverAuth';
 
 const explainRequestSchema = z.object({
   proposal: z.object({
@@ -60,6 +61,11 @@ function buildDeterministicFallback(
 }
 
 export async function POST(request: Request) {
+  const ctx = await getAuthenticatedContext();
+  if (!ctx) {
+    return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+  }
+
   let parsedInput: z.infer<typeof explainRequestSchema>;
   try {
     const body = await request.json();

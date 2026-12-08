@@ -22,19 +22,26 @@ export function addDaysIso(baseDate: Date, days: number): string {
 export function computeWeightedBurnRate(logs: ConsumptionLog[]): number {
   if (logs.length === 0) return 0;
 
-  const sorted = [...logs].sort((a, b) => b.date.localeCompare(a.date));
+  // Aggregate duplicate dates before computing 60/40 WMA
+  const byDate = new Map<string, number>();
+  for (const entry of logs) {
+    byDate.set(entry.date, (byDate.get(entry.date) ?? 0) + Math.max(0, entry.units_consumed));
+  }
+
+  const sorted = [...byDate.entries()]
+    .sort((a, b) => b[0].localeCompare(a[0]))
+    .map(([, units]) => units);
+
   const recent7 = sorted.slice(0, 7);
   const prior23 = sorted.slice(7, 30);
 
-  const avgRecent =
-    recent7.reduce((sum, entry) => sum + entry.units_consumed, 0) / recent7.length;
+  const avgRecent = recent7.reduce((sum, u) => sum + u, 0) / recent7.length;
 
   if (prior23.length === 0) {
     return Number(avgRecent.toFixed(2));
   }
 
-  const avgPrior =
-    prior23.reduce((sum, entry) => sum + entry.units_consumed, 0) / prior23.length;
+  const avgPrior = prior23.reduce((sum, u) => sum + u, 0) / prior23.length;
 
   const wma = 0.6 * avgRecent + 0.4 * avgPrior;
   return Number(wma.toFixed(2));
