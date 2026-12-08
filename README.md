@@ -23,32 +23,32 @@ AushadhiNet models a multi-tier district supply network where upstream hubs with
 
 ```mermaid
 flowchart TB
-    CDW["Central Drug Warehouse (HFR-RJ-005)<br/>Cold-Chain: YES • FEFO Surplus Hub"]
-    SMS["SMS District Hospital (HFR-RJ-001)<br/>Cold-Chain: YES • Near-Expiry Paracetamol"]
-    JAK["Bapu Nagar Jan Aushadhi Kendra (HFR-RJ-006)<br/>Cold-Chain: NO • Generic Surplus"]
+    CDW["Central Drug Warehouse (HFR-RJ-005)\nCold-Chain: YES - FEFO Surplus Hub"]
+    SMS["SMS District Hospital (HFR-RJ-001)\nCold-Chain: YES - Near-Expiry Paracetamol"]
+    JAK["Bapu Nagar Jan Aushadhi Kendra (HFR-RJ-006)\nCold-Chain: NO - Generic Surplus"]
 
-    BAG["Bagru PHC (HFR-RJ-003)<br/>Cold-Chain: NO • Critical ORS & Amoxicillin"]
-    SNG["Sanganer CHC (HFR-RJ-002)<br/>Cold-Chain: YES • Critical Insulin & Ceftriaxone"]
-    CHM["Chomu PHC (HFR-RJ-004)<br/>Cold-Chain: YES • Warning ORS"]
-    MLP["Malviya Nagar Local Pharmacy (HFR-RJ-007)<br/>Cold-Chain: YES • Critical Insulin & Amoxicillin"]
+    BAG["Bagru PHC (HFR-RJ-003)\nCold-Chain: NO - Critical ORS and Amoxicillin"]
+    SNG["Sanganer CHC (HFR-RJ-002)\nCold-Chain: YES - Critical Insulin and Ceftriaxone"]
+    CHM["Chomu PHC (HFR-RJ-004)\nCold-Chain: YES - Warning ORS"]
+    MLP["Malviya Nagar Local Pharmacy (HFR-RJ-007)\nCold-Chain: YES - Critical Insulin and Amoxicillin"]
 
-    CDW -->|"Insulin Glargine & Ceftriaxone (Cold-Chain)"| SNG
-    CDW -->|"Insulin Glargine (Cold-Chain)"| MLP
-    CDW -->|"ORS Packets (FEFO Rescue)"| BAG
-    CDW -->|"ORS Packets (FEFO Rescue)"| CHM
-    JAK -->|"Amoxicillin 500mg (FEFO Rescue)"| BAG
-    SMS -->|"Paracetamol 500mg (FEFO Rescue)"| BAG
+    CDW -->|"Insulin Glargine and Ceftriaxone"| SNG
+    CDW -->|"Insulin Glargine"| MLP
+    CDW -->|"ORS Packets FEFO Rescue"| BAG
+    CDW -->|"ORS Packets FEFO Rescue"| CHM
+    JAK -->|"Amoxicillin 500mg FEFO Rescue"| BAG
+    SMS -->|"Paracetamol 500mg FEFO Rescue"| BAG
 ```
 
 ### Neuro-Symbolic System Architecture
 
 ```mermaid
 flowchart LR
-    UI["Clinical SaaS Dashboard<br/>(Sidebar + React Flow + Recharts)"] --> API["Next.js App Router APIs<br/>(/api/dashboard, /api/transfers, /api/procurement)"]
-    API --> RBAC["5-Role RBAC & Facility Isolation<br/>(src/lib/auth/rbac.ts)"]
-    RBAC --> Engine["Deterministic Symbolic & ML Engine<br/>(WMA, OLS+Holt ML, FEFO, Min-Cost Solver, PO)"]
-    Engine -->|"Verified Telemetry"| AI["Neural Engine (/api/ai/*)<br/>(OpenRouter free + Deterministic Fallback)"]
-    API --> DB[("Supabase Postgres + RLS<br/>(7 Tables + Immutable Audit Logs)")]
+    UI["Clinical SaaS Dashboard\nSidebar + React Flow + Recharts"] --> API["Next.js App Router APIs\ndashboard, transfers, procurement"]
+    API --> RBAC["5-Role RBAC and Facility Isolation\nsrc/lib/auth/rbac.ts"]
+    RBAC --> Engine["Deterministic Symbolic and ML Engine\nWMA, OLS+Holt ML, FEFO, Min-Cost Solver, PO"]
+    Engine -->|"Verified Telemetry"| AI["Neural Engine /api/ai/*\nOpenRouter free + Deterministic Fallback"]
+    API --> DB[("Supabase Postgres + RLS\n7 Tables + Immutable Audit Logs")]
 ```
 
 ---
