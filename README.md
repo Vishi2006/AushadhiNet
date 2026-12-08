@@ -143,8 +143,26 @@ Judges can type scenarios like *"Monsoon dengue outbreak in Bagru PHC and Sangan
 5. **Option B — Create Your Own Account:** Click **Create account** on `/login` to register a brand-new user with email/password and choose a role (auto-confirmed for instant testing).
 6. **Verify Tests & Build:**
    ```bash
-   npx tsx --test src/lib/engine/__tests__/engine.test.ts src/lib/engine/__tests__/mlForecast.test.ts src/lib/auth/__tests__/rbac.test.ts
+   npx tsx --test src/lib/engine/__tests__/engine.test.ts src/lib/engine/__tests__/mlForecast.test.ts src/lib/engine/__tests__/adversarial.test.ts src/lib/auth/__tests__/rbac.test.ts
    npm run build
    ```
-   - **Unit Tests:** 6/6 passing
+   - **Unit & Adversarial Tests:** 9/9 passing
    - **Production Build:** Clean pass across all 19 App Router pages and API routes (`0` TypeScript errors).
+
+---
+
+## 8. Competition-Ready Enhancements & Documentation
+
+- **Strict Database-Level RLS (`supabase/migrations/003_strict_rls_and_audit.sql`):** Replaces broad `USING (true)` `SELECT` policies with facility-scoped policies and locks `audit_logs` against updates/deletes.
+- **Rolling-Origin ML Backtesting:** Evaluates out-of-sample `MAE`, `RMSE`, and `WAPE` (returning `INSUFFICIENT_DATA` when `< 7` observations exist).
+- **Explainable Redistribution & Decision Impact Report:** Every proposal includes `selectionReason`, `rejectedAlternatives`, straight-line Haversine labeling, confirmation dialogs, and a 12-point Impact Report distinguishing *Projected Impact* from *Approved* and *Completed* actions.
+- **Before vs. After Crisis Simulator:** Displays baseline vs. simulated stockout, expiry, transfer, and PO deltas in memory.
+
+### Project Documentation
+- [PROJECT_AUDIT.md](./PROJECT_AUDIT.md)
+- [IMPLEMENTATION_REPORT.md](./IMPLEMENTATION_REPORT.md)
+- [SECURITY_AUDIT.md](./SECURITY_AUDIT.md)
+- [ALGORITHM_DOCUMENTATION.md](./ALGORITHM_DOCUMENTATION.md)
+- [TEST_REPORT.md](./TEST_REPORT.md)
+- [DEMO_GUIDE.md](./DEMO_GUIDE.md)
+- [SUBMISSION_CHECKLIST.md](./SUBMISSION_CHECKLIST.md)
