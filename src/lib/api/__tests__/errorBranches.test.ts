@@ -258,6 +258,27 @@ describe('API Error & 404 Branches', () => {
       ).status
     ).toBe(500);
 
+    // Signup in development mode when signInWithPassword returns an error (401)
+    const origNodeEnv = process.env.NODE_ENV;
+    (process.env as Record<string, string | undefined>).NODE_ENV = 'development';
+    mockDbError = false;
+    expect(
+      (
+        await signupPost(
+          new Request('http://localhost/api/auth/signup', {
+            method: 'POST',
+            body: JSON.stringify({
+              email: 'devsignin@b.com',
+              password: 'Password123!',
+              fullName: 'Dev User',
+            }),
+          })
+        )
+      ).status
+    ).toBe(401);
+    (process.env as Record<string, string | undefined>).NODE_ENV = origNodeEnv;
+    mockDbError = true;
+
     const { GET: usersGet, PATCH: usersPatch } = await import('@/app/api/admin/users/route');
     expect((await usersGet(new Request('http://localhost/api/admin/users'))).status).toBe(500);
     expect(
@@ -479,6 +500,19 @@ describe('API Error & 404 Branches', () => {
           new Request('http://localhost/api/ai/explain', {
             method: 'POST',
             body: JSON.stringify({ proposalId: '' }),
+          })
+        )
+      ).status
+    ).toBe(400);
+
+    // dashboard GET without query params & POST invalid JSON
+    const { POST: dashPost } = await import('@/app/api/dashboard/route');
+    expect(
+      (
+        await dashPost(
+          new Request('http://localhost/api/dashboard', {
+            method: 'POST',
+            body: '{bad',
           })
         )
       ).status
