@@ -21,7 +21,14 @@ let mockMedicineRow: {
   requires_cold_chain: boolean;
   unit_cost_inr: number;
 } | null = null;
-let mockFacilitiesRows: Array<{ id: string; has_cold_chain: boolean }> = [];
+let mockFacilitiesRows: Array<{
+  id: string;
+  has_cold_chain: boolean;
+  hfr_code?: string;
+  name?: string;
+  lat?: number;
+  lng?: number;
+}> = [];
 let mockDonorBatchesRows: Array<{ quantity: number }> = [];
 let mockDonorLogsRows: Array<{
   id: string;
@@ -196,8 +203,8 @@ describe('Transfer Lifecycle, Validation & Concurrency', () => {
       unit_cost_inr: 12.5,
     };
     mockFacilitiesRows = [
-      { id: FAC_A, has_cold_chain: true },
-      { id: FAC_B, has_cold_chain: true },
+      { id: FAC_A, has_cold_chain: true, hfr_code: 'HFR-DONOR-01', name: 'Jaipur DH', lat: 26.9, lng: 75.8 },
+      { id: FAC_B, has_cold_chain: true, hfr_code: 'HFR-RECIP-02', name: 'Sanganer PHC', lat: 26.82, lng: 75.79 },
     ];
     mockDonorBatchesRows = [{ quantity: 300 }];
     mockDonorLogsRows = [
@@ -289,10 +296,28 @@ describe('Transfer Lifecycle, Validation & Concurrency', () => {
     );
     expect(valid.status).toBe(200);
     const body = (await valid.json()) as {
-      order: { rupees_saved: number; ai_brief: string | null };
+      order: {
+        rupees_saved: number;
+        ai_brief: {
+          rootCause: string;
+          whyThisDonor: string;
+          riskIfDelayed: string;
+          formalTransferOrderText: string;
+          source: string;
+          generatedBy: string;
+        } | null;
+      };
     };
     expect(body.order.rupees_saved).toBe(250);
-    expect(body.order.ai_brief).toContain('20 units');
+    expect(body.order.ai_brief).toBeTruthy();
+    expect(body.order.ai_brief?.source).toBe('fallback');
+    expect(body.order.ai_brief?.generatedBy).toBe('fallback');
+    expect(body.order.ai_brief?.formalTransferOrderText).toContain('HFR-DONOR-01');
+    expect(body.order.ai_brief?.formalTransferOrderText).toContain('HFR-RECIP-02');
+    expect(body.order.ai_brief?.formalTransferOrderText).not.toContain(FAC_A);
+    expect(body.order.ai_brief?.formalTransferOrderText).not.toContain(FAC_B);
+    expect(body.order.ai_brief?.formalTransferOrderText).not.toContain('+0 days');
+    expect(body.order.ai_brief?.whyThisDonor).not.toContain('0 km away');
   });
 
   it('rejects transfers failing batch ownership, quantity, expiry, cold-chain, or 14-day floor', async () => {
@@ -359,8 +384,8 @@ describe('Transfer Lifecycle, Validation & Concurrency', () => {
     // 14-day safety floor breach (300 - 200 = 100 < 140)
     mockMedicineRow = { id: MED_1, requires_cold_chain: false, unit_cost_inr: 10 };
     mockFacilitiesRows = [
-      { id: FAC_A, has_cold_chain: true },
-      { id: FAC_B, has_cold_chain: true },
+      { id: FAC_A, has_cold_chain: true, hfr_code: 'HFR-DONOR-01', name: 'Jaipur DH', lat: 26.9, lng: 75.8 },
+      { id: FAC_B, has_cold_chain: true, hfr_code: 'HFR-RECIP-02', name: 'Sanganer PHC', lat: 26.82, lng: 75.79 },
     ];
     expect((await postTransfer(200)).status).toBe(400);
   });

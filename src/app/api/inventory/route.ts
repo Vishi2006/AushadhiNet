@@ -43,7 +43,8 @@ const inventorySchema = z.discriminatedUnion('action', [
 export async function POST(request: Request) {
   const auth = await requirePermission(
     'canManageInventory',
-    'Forbidden: Inventory management role required'
+    'Forbidden: Inventory management role required',
+    { disallowDemo: true }
   );
   if (!auth.ok) return auth.response;
 

@@ -2,7 +2,7 @@ begin;
 
 create extension if not exists pgtap;
 
-select plan(9);
+select plan(12);
 
 -- Seed a self-registered pharmacist in auth.users (trigger creates pharmacist profile)
 do $$
@@ -98,6 +98,25 @@ select is(
   has_table_privilege('authenticated', 'public.audit_logs', 'INSERT'),
   false,
   'authenticated does not have INSERT privilege on audit_logs'
+);
+
+-- service_role retains write privileges after 007
+select is(
+  has_table_privilege('service_role', 'public.consumption_logs', 'INSERT'),
+  true,
+  'service_role can still INSERT into consumption_logs after 007'
+);
+
+select is(
+  has_table_privilege('service_role', 'public.inventory_batches', 'UPDATE'),
+  true,
+  'service_role can still UPDATE inventory_batches after 007'
+);
+
+select is(
+  has_table_privilege('service_role', 'public.audit_logs', 'INSERT'),
+  true,
+  'service_role can still INSERT into audit_logs after 007'
 );
 
 select * from finish();

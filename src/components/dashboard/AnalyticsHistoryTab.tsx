@@ -30,7 +30,6 @@ import type {
   Medicine,
   UserRole,
 } from '@/lib/engine/types';
-import { createClient } from '@/lib/supabase/client';
 import { Card, StatusBadge } from '@/components/ui/primitives';
 
 interface AnalyticsHistoryTabProps {
@@ -56,11 +55,11 @@ const FACILITY_TYPE_LABELS: Record<Facility['type'], string> = {
 export function AnalyticsHistoryTab({
   facilities,
   medicines,
-  batches,
+  batches: _batches,
   consumptionLogs,
   forecasts,
-  actorId,
-  actorRole,
+  actorId: _actorId,
+  actorRole: _actorRole,
   onRefresh,
 }: AnalyticsHistoryTabProps) {
   const [selectedFacilityId, setSelectedFacilityId] = useState<string>('ALL');
@@ -132,70 +131,27 @@ export function AnalyticsHistoryTab({
     setSubmittingLog(true);
     setLogMessage(null);
     try {
-      const supabase = createClient();
-      const today = new Date().toISOString().slice(0, 10);
-
-      const existing = consumptionLogs.find(
-        (l) =>
-          l.facility_id === logFacilityId &&
-          l.medicine_id === logMedicineId &&
-          l.date === today
-      );
-
-      if (existing) {
-        const { error } = await supabase
-          .from('consumption_logs')
-          .update({ units_consumed: existing.units_consumed + units })
-          .eq('facility_id', logFacilityId)
-          .eq('medicine_id', logMedicineId)
-          .eq('date', today);
-
-        if (error) {
-          setLogMessage({ type: 'error', text: error.message });
-          return;
-        }
-      } else {
-        const { error } = await supabase.from('consumption_logs').insert({
+      const response = await fetch('/api/inventory', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          action: 'log_consumption',
           facility_id: logFacilityId,
           medicine_id: logMedicineId,
-          date: today,
           units_consumed: units,
-        });
-
-        if (error) {
-          setLogMessage({ type: 'error', text: error.message });
-          return;
-        }
-      }
-
-      // Deduct from earliest-expiring batch (FEFO) if available
-      const fefoBatch = batches
-        .filter(
-          (b) =>
-            b.facility_id === logFacilityId &&
-            b.medicine_id === logMedicineId &&
-            b.quantity > 0
-        )
-        .sort((a, b) => a.expiry_date.localeCompare(b.expiry_date))[0];
-
-      if (fefoBatch) {
-        await supabase
-          .from('inventory_batches')
-          .update({
-            quantity: Math.max(0, fefoBatch.quantity - units),
-            updated_at: new Date().toISOString(),
-          })
-          .eq('id', fefoBatch.id);
-      }
-
-      await supabase.from('audit_logs').insert({
-        actor_id: actorId,
-        actor_role: actorRole,
-        action: 'LOG_DISPENSING',
-        entity_type: 'consumption_log',
-        entity_id: `${logFacilityId}:${logMedicineId}`,
-        metadata: { date: today, units_dispensed: units },
+        }),
       });
+
+      if (!response.ok) {
+        setLogMessage({
+          type: 'error',
+          text:
+            response.status >= 500
+              ? 'Server error while recording dispensing log. Please try again.'
+              : 'Unable to record dispensing log. Please check your input and permissions.',
+        });
+        return;
+      }
 
       setLogMessage({
         type: 'success',

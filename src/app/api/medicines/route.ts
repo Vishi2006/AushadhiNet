@@ -18,7 +18,8 @@ const medicineSchema = z
 export async function POST(request: Request) {
   const auth = await requirePermission(
     'canManageCatalogue',
-    'Forbidden: Catalogue management requires Super Admin or Procurement Officer'
+    'Forbidden: Catalogue management requires Super Admin or Procurement Officer',
+    { disallowDemo: true }
   );
   if (!auth.ok) return auth.response;
 

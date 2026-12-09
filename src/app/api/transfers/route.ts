@@ -1,14 +1,15 @@
 import { revalidateTag } from 'next/cache';
 import { NextResponse } from 'next/server';
 import { z } from 'zod';
-import { buildDeterministicExplainFallback } from '@/app/api/ai/explain/route';
+import { buildDeterministicExplainFallback } from '@/lib/ai/explainFallback';
 import { handleApiError, parseJsonBody } from '@/lib/api/http';
 import { requirePermission } from '@/lib/auth/serverAuth';
 import { ENGINE_CONFIG } from '@/lib/engine/config';
 import { diffDays } from '@/lib/engine/expiry';
 import { computeWeightedBurnRate } from '@/lib/engine/forecast';
+import { haversineDistanceKm } from '@/lib/engine/redistribution';
 import { isValidTransferTransition } from '@/lib/engine/transfers';
-import type { ConsumptionLog, TransferStatus } from '@/lib/engine/types';
+import type { AIBrief, ConsumptionLog, TransferStatus } from '@/lib/engine/types';
 import { createAdminClient } from '@/lib/supabase/admin';
 
 const createTransferSchema = z
@@ -79,6 +80,8 @@ export async function POST(request: Request) {
       { data: facilities },
       { data: donorBatches },
       { data: donorLogs },
+      { data: recipientBatches },
+      { data: recipientLogs },
       { data: duplicate },
     ] = await Promise.all([
       admin
@@ -93,7 +96,7 @@ export async function POST(request: Request) {
         .maybeSingle(),
       admin
         .from('facilities')
-        .select('id, name, has_cold_chain')
+        .select('id, hfr_code, name, lat, lng, has_cold_chain')
         .in('id', [input.donor_facility_id, input.recipient_facility_id]),
       admin
         .from('inventory_batches')
@@ -105,6 +108,18 @@ export async function POST(request: Request) {
         .from('consumption_logs')
         .select('id, facility_id, medicine_id, date, units_consumed')
         .eq('facility_id', input.donor_facility_id)
+        .eq('medicine_id', input.medicine_id)
+        .gte('date', thirtyDaysAgoIso),
+      admin
+        .from('inventory_batches')
+        .select('quantity')
+        .eq('facility_id', input.recipient_facility_id)
+        .eq('medicine_id', input.medicine_id)
+        .gt('quantity', 0),
+      admin
+        .from('consumption_logs')
+        .select('id, facility_id, medicine_id, date, units_consumed')
+        .eq('facility_id', input.recipient_facility_id)
         .eq('medicine_id', input.medicine_id)
         .gte('date', thirtyDaysAgoIso),
       admin
@@ -196,12 +211,52 @@ export async function POST(request: Request) {
     );
 
     const daysUntilExpiry = Math.max(0, diffDays(new Date(), batch.expiry_date));
-    const serverAiBrief = buildDeterministicExplainFallback({
+    const recipientTotalStock = (recipientBatches ?? []).reduce(
+      (sum, b) => sum + b.quantity,
+      0
+    );
+    const recipientBurnRate = computeWeightedBurnRate(
+      (recipientLogs as ConsumptionLog[] | null) ?? []
+    );
+    const safeRecipientBurn = recipientBurnRate > 0 ? recipientBurnRate : 1;
+    const recipientDaysBefore = Number(
+      (recipientTotalStock / safeRecipientBurn).toFixed(1)
+    );
+    const recipientDaysAfter = Number(
+      ((recipientTotalStock + input.quantity) / safeRecipientBurn).toFixed(1)
+    );
+    const stockoutDaysPrevented = Math.max(
+      1,
+      Math.round(input.quantity / safeRecipientBurn)
+    );
+    const donorDaysRemainingAfter =
+      donorBurnRate > 0
+        ? Math.max(
+            0,
+            Math.round((donorTotalStock - input.quantity) / donorBurnRate)
+          )
+        : 90;
+    const distanceKm =
+      typeof donorFac.lat === 'number' &&
+      typeof donorFac.lng === 'number' &&
+      typeof recipientFac.lat === 'number' &&
+      typeof recipientFac.lng === 'number'
+        ? Number(
+            haversineDistanceKm(
+              donorFac.lat,
+              donorFac.lng,
+              recipientFac.lat,
+              recipientFac.lng
+            ).toFixed(1)
+          )
+        : 1;
+
+    const serverAiBrief: AIBrief = buildDeterministicExplainFallback({
       proposal: {
         donorFacilityName: donorFac.name ?? input.donor_facility_id,
-        donorHfrCode: input.donor_facility_id,
+        donorHfrCode: donorFac.hfr_code ?? 'DONOR',
         recipientFacilityName: recipientFac.name ?? input.recipient_facility_id,
-        recipientHfrCode: input.recipient_facility_id,
+        recipientHfrCode: recipientFac.hfr_code ?? 'RECIPIENT',
         medicineName: medicine.name ?? input.medicine_id,
         batchNumber: batch.batch_number ?? input.batch_id,
         batchExpiryDate: batch.expiry_date,
@@ -210,12 +265,14 @@ export async function POST(request: Request) {
         quantity: input.quantity,
         unitCostInr: Number(medicine.unit_cost_inr),
         rupeesSaved: serverRupeesSaved,
-        distanceKm: 0,
-        stockoutDaysPrevented: 0,
-        donorDaysRemainingAfter: 14,
-        recipientDaysAfter: 14,
+        distanceKm,
+        stockoutDaysPrevented,
+        donorDaysRemainingAfter,
+        recipientDaysAfter,
       },
-    }).formalTransferOrderText;
+      recipientDaysBefore,
+      recipientDailyBurnRate: Number(safeRecipientBurn.toFixed(1)),
+    });
 
     const { data: order, error } = await admin
       .from('transfer_orders')
@@ -283,6 +340,13 @@ export async function PATCH(request: Request) {
   try {
     const { ctx } = auth;
     const { id, status, notes } = parsed.data;
+
+    if (ctx.isDemo && (status === 'approved' || status === 'completed')) {
+      return NextResponse.json(
+        { error: 'Forbidden: Demo sessions cannot approve or complete transfers' },
+        { status: 403 }
+      );
+    }
     const admin = createAdminClient();
 
     const { data: existing, error: fetchErr } = await admin

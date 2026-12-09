@@ -8,6 +8,20 @@
 
 Public-health medicine supply chains across district hospitals, community health centers (CHCs), primary health centers (PHCs), warehouses, and local pharmacies—where concurrent stockouts and batch expiries cause preventable care disruptions and inventory wastage.
 
+- **Live URL**: [https://aushadhi-net.vercel.app](https://aushadhi-net.vercel.app)
+- **One-Click Demo**: Visit `/login` and click any role card (`Super Admin`, `District CMO`, `Pharmacist`, `Network Coordinator`, or `Procurement Officer`) to launch a scoped demo session (when `DEMO_MODE=true`).
+
+### Criteria to Evidence
+
+| Criterion | Implementation | Verification / Tests |
+|---|---|---|
+| **FEFO Expiry Intelligence** | [expiry.ts](src/lib/engine/expiry.ts) | [engineComprehensive.test.ts](src/lib/engine/__tests__/engineComprehensive.test.ts), [adversarial.test.ts](src/lib/engine/__tests__/adversarial.test.ts) |
+| **Demand Forecasting (WMA + ML)** | [forecast.ts](src/lib/engine/forecast.ts), [mlForecast.ts](src/lib/engine/mlForecast.ts) | [engine.test.ts](src/lib/engine/__tests__/engine.test.ts), [mlForecast.test.ts](src/lib/engine/__tests__/mlForecast.test.ts) |
+| **Min-Cost Redistribution** | [redistribution.ts](src/lib/engine/redistribution.ts), [transfers.ts](src/lib/engine/transfers.ts) | [transfersLifecycle.test.ts](src/lib/engine/__tests__/transfersLifecycle.test.ts), [engineComprehensive.test.ts](src/lib/engine/__tests__/engineComprehensive.test.ts) |
+| **RBAC & DB Security** | [rbac.ts](src/lib/auth/rbac.ts), [006_harden_auth_and_rpc.sql](supabase/migrations/006_harden_auth_and_rpc.sql), [007_lock_direct_writes.sql](supabase/migrations/007_lock_direct_writes.sql) | [rbacComprehensive.test.ts](src/lib/auth/__tests__/rbacComprehensive.test.ts), [noClientDbWrites.test.ts](src/lib/api/__tests__/noClientDbWrites.test.ts), [01_security_and_concurrency.sql](supabase/tests/01_security_and_concurrency.sql), [02_direct_writes.sql](supabase/tests/02_direct_writes.sql) |
+| **AI Grounding & Explainability** | [grounding.ts](src/lib/ai/grounding.ts), [explainFallback.ts](src/lib/ai/explainFallback.ts), [sanitize.ts](src/lib/ai/sanitize.ts) | [grounding.test.ts](src/lib/ai/__tests__/grounding.test.ts), [openrouter.test.ts](src/lib/ai/__tests__/openrouter.test.ts) |
+| **Accessibility (WCAG AA)** | [CommandCenter.tsx](src/components/dashboard/CommandCenter.tsx), [AnalyticsHistoryTab.tsx](src/components/dashboard/AnalyticsHistoryTab.tsx) | [a11y.test.tsx](src/components/__tests__/a11y.test.tsx), [AnalyticsHistoryTab.test.tsx](src/components/__tests__/AnalyticsHistoryTab.test.tsx), [a11y.spec.ts](tests/e2e/a11y.spec.ts) |
+
 ---
 
 ## Approach & Logic
@@ -64,15 +78,15 @@ AushadhiNet separates **deterministic quantitative computation** from **optional
 - **Lint**: `npm run lint` (includes `eslint-plugin-jsx-a11y` and `@typescript-eslint/no-explicit-any: error`)
 - **Typecheck**: `npm run typecheck` (`strict` + `noUncheckedIndexedAccess`)
 - **Dead-code check**: `npm run deadcode` (`knip`)
-- **Unit, RBAC, API Trust-Boundary & jsdom Axe Tests** (86 tests across 16 files; 91.32% statements, 80.45% branches, 93.15% lines):
+- **Unit, RBAC, API Trust-Boundary & jsdom Axe Tests** (writes coverage summary to `coverage/coverage-summary.json`):
   ```bash
   npm run test:coverage
   ```
-- **Database pgTAP Security & Concurrency Tests** (CI-run; role escalation, direct-write lockdown, RPC lockdown, `dblink` parallel completion):
+- **Database pgTAP Security & Concurrency Tests** (role escalation, direct-write lockdown, RPC lockdown, `dblink` parallel completion):
   ```bash
   supabase start && supabase test db
   ```
-- **WCAG AA Accessibility & Keyboard E2E Tests** (CI-run with Playwright + `@axe-core/playwright` including `color-contrast` against built app; dashboard E2E requires a Supabase backend with `DEMO_MODE=true`):
+- **WCAG AA Accessibility & Keyboard E2E Tests** (Playwright + `@axe-core/playwright` including `color-contrast` against built app; dashboard E2E requires a Supabase backend with `DEMO_MODE=true`):
   ```bash
   npm run build && npm run test:e2e
   ```
