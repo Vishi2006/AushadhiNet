@@ -568,6 +568,7 @@ export async function seedJaipurNetwork(options?: { resetExisting?: boolean }) {
       await admin.auth.admin.updateUserById(userId, {
         password: seedPassword,
         email_confirm: true,
+        app_metadata: { is_demo: true },
       });
     } else {
       const { data: created, error: createErr } =
@@ -575,6 +576,7 @@ export async function seedJaipurNetwork(options?: { resetExisting?: boolean }) {
           email: account.email,
           password: seedPassword,
           email_confirm: true,
+          app_metadata: { is_demo: true },
           user_metadata: {
             full_name: account.fullName,
           },

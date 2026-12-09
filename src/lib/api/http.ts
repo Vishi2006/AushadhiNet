@@ -1,16 +1,23 @@
 import { NextResponse } from 'next/server';
 import type { z } from 'zod';
+import { logServerError } from '@/lib/log';
 
-export const DEFAULT_MAX_BODY_BYTES = 64 * 1024; // 64 KB
+const DEFAULT_MAX_BODY_BYTES = 64 * 1024; // 64 KB
 export const CSV_MAX_BODY_BYTES = 2 * 1024 * 1024; // 2 MB
 
 export function getClientIp(request: Request): string {
-  const forwarded = request.headers.get('x-forwarded-for');
-  if (forwarded) {
-    const first = forwarded.split(',')[0]?.trim();
-    if (first) return first;
+  const vercelIp = request.headers.get('x-vercel-forwarded-for')?.split(',')[0]?.trim();
+  if (vercelIp) return vercelIp;
+
+  const reqWithIp = request as Request & { ip?: string };
+  if (typeof reqWithIp.ip === 'string' && reqWithIp.ip.trim()) {
+    return reqWithIp.ip.trim();
   }
-  return request.headers.get('x-real-ip')?.trim() || 'unknown';
+
+  const realIp = request.headers.get('x-real-ip')?.trim();
+  if (realIp) return realIp;
+
+  return 'unknown';
 }
 
 export async function parseJsonBody<TSchema extends z.ZodTypeAny>(
@@ -83,8 +90,10 @@ export async function parseJsonBody<TSchema extends z.ZodTypeAny>(
 }
 
 export function handleApiError(
-  _err: unknown,
-  publicMessage = 'An unexpected error occurred'
+  err: unknown,
+  publicMessage = 'An unexpected error occurred',
+  route = 'api'
 ): NextResponse {
-  return NextResponse.json({ error: publicMessage }, { status: 500 });
+  const requestId = logServerError(err, route);
+  return NextResponse.json({ error: publicMessage, requestId }, { status: 500 });
 }

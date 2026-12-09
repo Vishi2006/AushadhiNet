@@ -168,6 +168,22 @@ describe('AI Prompt Sanitization & Output Grounding', () => {
         },
       }),
     }));
+    vi.doMock('@/lib/dashboard/loadScopedDashboard', () => ({
+      loadScopedDashboardForContext: async () => ({
+        analysis: {
+          transferProposals: [sampleProposal],
+          forecasts: [],
+          expiryRisks: [],
+          purchaseOrders: [],
+          kpis: {
+            criticalStockoutsCount: 0,
+            expiryRiskBatchesCount: 0,
+            activeProposalsCount: 1,
+            totalWastagePreventedInr: 240,
+          },
+        },
+      }),
+    }));
     vi.doMock('@/lib/ai/openrouter', () => ({
       getOpenRouterModel: () => ({ id: 'mock-model' }),
     }));
@@ -186,7 +202,7 @@ describe('AI Prompt Sanitization & Output Grounding', () => {
     const req = new Request('http://localhost/api/ai/explain', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ proposal: sampleProposal }),
+      body: JSON.stringify({ proposalId: sampleProposal.id }),
     });
     const res = await POST(req);
     const body = (await res.json()) as {
@@ -201,6 +217,7 @@ describe('AI Prompt Sanitization & Output Grounding', () => {
 
     vi.doUnmock('ai');
     vi.doUnmock('@/lib/ai/openrouter');
+    vi.doUnmock('@/lib/dashboard/loadScopedDashboard');
     vi.doUnmock('@/lib/auth/serverAuth');
   });
 });

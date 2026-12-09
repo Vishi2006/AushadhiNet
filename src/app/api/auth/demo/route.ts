@@ -51,26 +51,23 @@ export async function POST(request: Request) {
       await seedJaipurNetwork({ resetExisting: false });
     }
 
-    const usersList = await admin.auth.admin.listUsers({
-      page: 1,
-      perPage: 200,
-    });
-    let demoUser = usersList.data?.users?.find(
-      (u) => u.email?.toLowerCase() === account.email.toLowerCase()
-    );
+    let { data: demoProfile } = await admin
+      .from('profiles')
+      .select('id, email')
+      .eq('email', account.email)
+      .maybeSingle();
 
-    if (!demoUser) {
+    if (!demoProfile) {
       await seedJaipurNetwork({ resetExisting: false });
-      const refreshed = await admin.auth.admin.listUsers({
-        page: 1,
-        perPage: 200,
-      });
-      demoUser = refreshed.data?.users?.find(
-        (u) => u.email?.toLowerCase() === account.email.toLowerCase()
-      );
+      const refreshed = await admin
+        .from('profiles')
+        .select('id, email')
+        .eq('email', account.email)
+        .maybeSingle();
+      demoProfile = refreshed.data;
     }
 
-    if (!demoUser) {
+    if (!demoProfile) {
       return NextResponse.json(
         { error: 'Demo account unavailable' },
         { status: 500 }
@@ -78,9 +75,10 @@ export async function POST(request: Request) {
     }
 
     const ephemeralPassword = randomBytes(24).toString('base64url');
-    await admin.auth.admin.updateUserById(demoUser.id, {
+    await admin.auth.admin.updateUserById(demoProfile.id, {
       password: ephemeralPassword,
       email_confirm: true,
+      app_metadata: { is_demo: true },
     });
 
     const supabase = await createClient();
@@ -98,6 +96,6 @@ export async function POST(request: Request) {
 
     return NextResponse.json({ ok: true, role: account.role });
   } catch (err) {
-    return handleApiError(err, 'Demo login failed');
+    return handleApiError(err, 'Demo login failed', '/api/auth/demo');
   }
 }

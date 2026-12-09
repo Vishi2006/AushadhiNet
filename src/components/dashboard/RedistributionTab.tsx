@@ -3,17 +3,14 @@
 import React, { useMemo, useState } from 'react';
 import {
   ArrowRight,
-  CheckCircle2,
   Download,
   FileText,
   Send,
   Sparkles,
-  Truck,
 } from 'lucide-react';
 import type {
   AIBrief,
   Facility,
-  FacilityMedicineForecast,
   Medicine,
   TransferOrder,
   TransferProposal,
@@ -21,10 +18,11 @@ import type {
 } from '@/lib/engine/types';
 import { Button, Card, StatusBadge } from '@/components/ui/primitives';
 import { formatInr } from '@/lib/utils';
+import { DecisionImpactModal } from './DecisionImpactModal';
+import { TransferOrdersList } from './TransferOrdersList';
 
 interface RedistributionTabProps {
   proposals: TransferProposal[];
-  forecasts: FacilityMedicineForecast[];
   transferOrders: TransferOrder[];
   facilities: Facility[];
   medicines: Medicine[];
@@ -35,7 +33,6 @@ interface RedistributionTabProps {
 
 export function RedistributionTab({
   proposals,
-  forecasts,
   transferOrders,
   facilities,
   medicines,
@@ -65,19 +62,11 @@ export function RedistributionTab({
     setLoadingBriefId(proposal.id);
     setFeedback(null);
     try {
-      const recipientForecast = forecasts.find(
-        (f) =>
-          f.facilityId === proposal.recipientFacilityId &&
-          f.medicineId === proposal.medicineId
-      );
-
       const res = await fetch('/api/ai/explain', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          proposal,
-          recipientDaysBefore: recipientForecast?.daysOfStock,
-          recipientDailyBurnRate: recipientForecast?.dailyBurnRate,
+          proposalId: proposal.id,
         }),
       });
 
@@ -116,7 +105,6 @@ export function RedistributionTab({
           medicine_id: proposal.medicineId,
           batch_id: proposal.batchId,
           quantity: proposal.quantity,
-          rupees_saved: proposal.rupeesSaved,
           ai_brief: briefs[proposal.id] ?? null,
           status: 'pending_approval',
         }),
@@ -382,191 +370,19 @@ export function RedistributionTab({
         </div>
       )}
 
-      {/* Transfer Workflow Pipeline */}
-      <Card className="overflow-hidden">
-        <div className="flex items-center justify-between border-b border-slate-200 px-4 py-3">
-          <div className="flex items-center gap-2">
-            <Truck className="h-4 w-4 text-teal-700" />
-            <h4 className="text-sm font-semibold text-slate-900">
-              Transfer Approval &amp; Transit Pipeline ({transferOrders.length})
-            </h4>
-          </div>
-          <span className="text-xs text-slate-500">
-            Inventory reconciles upon Completed status
-          </span>
-        </div>
+      <TransferOrdersList
+        transferOrders={transferOrders}
+        facilityMap={facilityMap}
+        medicineMap={medicineMap}
+        canApproveTransfers={canApproveTransfers}
+        busyId={busyId}
+        onUpdateOrderStatus={(id, status) => void handleUpdateOrderStatus(id, status)}
+      />
 
-        {transferOrders.length === 0 ? (
-          <div className="p-6 text-center text-xs text-slate-500">
-            No transfer orders submitted yet. Click &ldquo;Submit for Approval&rdquo; on any proposal above.
-          </div>
-        ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full text-left text-xs">
-              <thead className="border-b border-slate-200 bg-slate-50 text-slate-600">
-                <tr>
-                  <th className="px-4 py-2.5 font-medium">Route</th>
-                  <th className="px-4 py-2.5 font-medium">Medicine &amp; Qty</th>
-                  <th className="px-4 py-2.5 font-medium">Status</th>
-                  <th className="px-4 py-2.5 font-medium text-right">Actions</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-100">
-                {transferOrders.map((order) => (
-                  <tr key={order.id}>
-                    <td className="px-4 py-2.5">
-                      <span className="font-medium text-slate-900">
-                        {facilityMap.get(order.donor_facility_id)?.name ?? 'Donor'}
-                      </span>{' '}
-                      →{' '}
-                      <span className="font-medium text-slate-900">
-                        {facilityMap.get(order.recipient_facility_id)?.name ?? 'Recipient'}
-                      </span>
-                    </td>
-                    <td className="px-4 py-2.5">
-                      {medicineMap.get(order.medicine_id)?.name ?? 'Medicine'} •{' '}
-                      <span className="font-mono font-semibold">{order.quantity}</span>
-                    </td>
-                    <td className="px-4 py-2.5">
-                      <StatusBadge
-                        variant={
-                          order.status === 'completed'
-                            ? 'healthy'
-                            : order.status === 'rejected' || order.status === 'cancelled'
-                              ? 'critical'
-                              : order.status === 'pending_approval' || order.status === 'proposed'
-                                ? 'warning'
-                                : 'clinical'
-                        }
-                      >
-                        {order.status.replace('_', ' ').toUpperCase()}
-                      </StatusBadge>
-                    </td>
-                    <td className="px-4 py-2.5 text-right space-x-1.5">
-                      {(order.status === 'proposed' ||
-                        order.status === 'pending_approval') &&
-                        canApproveTransfers && (
-                          <>
-                            <Button
-                              size="sm"
-                              variant="primary"
-                              disabled={busyId === order.id}
-                              onClick={() =>
-                                handleUpdateOrderStatus(order.id, 'approved')
-                              }
-                            >
-                              Approve
-                            </Button>
-                            <Button
-                              size="sm"
-                              variant="outline"
-                              disabled={busyId === order.id}
-                              onClick={() =>
-                                handleUpdateOrderStatus(order.id, 'rejected')
-                              }
-                            >
-                              Reject
-                            </Button>
-                          </>
-                        )}
-                      {order.status === 'approved' && (
-                        <Button
-                          size="sm"
-                          variant="outline"
-                          disabled={busyId === order.id}
-                          onClick={() =>
-                            handleUpdateOrderStatus(order.id, 'in_transit')
-                          }
-                        >
-                          Dispatch (In Transit)
-                        </Button>
-                      )}
-                      {order.status === 'in_transit' && (
-                        <Button
-                          size="sm"
-                          variant="primary"
-                          disabled={busyId === order.id}
-                          onClick={() =>
-                            handleUpdateOrderStatus(order.id, 'completed')
-                          }
-                        >
-                          <CheckCircle2 className="h-3.5 w-3.5" />
-                          Confirm Receipt
-                        </Button>
-                      )}
-                      {order.status !== 'completed' &&
-                        order.status !== 'rejected' &&
-                        order.status !== 'cancelled' && (
-                          <Button
-                            size="sm"
-                            variant="ghost"
-                            disabled={busyId === order.id}
-                            onClick={() =>
-                              handleUpdateOrderStatus(order.id, 'cancelled')
-                            }
-                          >
-                            Cancel
-                          </Button>
-                        )}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        )}
-      </Card>
-
-      {/* Decision Impact Report Modal */}
-      {impactProposal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 p-4">
-          <div className="w-full max-w-lg rounded-lg border border-slate-200 bg-white p-5 shadow-lg space-y-3 text-xs">
-            <div className="flex items-center justify-between border-b border-slate-200 pb-2.5">
-              <div>
-                <h3 className="text-sm font-semibold text-slate-900">
-                  Decision Impact Report (Projected)
-                </h3>
-                <p className="text-[11px] text-slate-500">
-                  Distinguishes projected impact from approved/completed actions.
-                </p>
-              </div>
-              <StatusBadge variant="warning">PROPOSED</StatusBadge>
-            </div>
-            <div className="grid grid-cols-2 gap-2.5">
-              <div><strong>Medicine:</strong> {impactProposal.medicineName}</div>
-              <div><strong>Proposed Qty:</strong> {impactProposal.quantity} units</div>
-              <div><strong>Donor:</strong> {impactProposal.donorFacilityName}</div>
-              <div><strong>Recipient:</strong> {impactProposal.recipientFacilityName}</div>
-              <div><strong>Donor Stock Remaining:</strong> {impactProposal.donorDaysRemainingAfter} days</div>
-              <div><strong>Recipient Stock After:</strong> {impactProposal.recipientDaysAfter} days</div>
-              <div><strong>Projected Coverage:</strong> +{impactProposal.stockoutDaysPrevented} days</div>
-              <div><strong>Projected Wastage Saved:</strong> {formatInr(impactProposal.rupeesSaved)}</div>
-              <div><strong>Batch &amp; Expiry:</strong> {impactProposal.batchNumber} ({impactProposal.daysUntilExpiry}d)</div>
-              <div><strong>Transport:</strong> {impactProposal.distanceKm} km (est. straight-line)</div>
-            </div>
-            {impactProposal.selectionReason && (
-              <div className="rounded border border-teal-200 bg-teal-50 p-2.5 text-teal-900">
-                <strong>Selection Reason:</strong> {impactProposal.selectionReason}
-              </div>
-            )}
-            {impactProposal.rejectedAlternatives && impactProposal.rejectedAlternatives.length > 0 && (
-              <div className="rounded border border-slate-200 bg-slate-50 p-2.5 text-slate-700">
-                <strong>Rejected Alternatives:</strong>
-                <ul className="list-disc pl-4 mt-1">
-                  {impactProposal.rejectedAlternatives.map((r, i) => (
-                    <li key={i}>{r}</li>
-                  ))}
-                </ul>
-              </div>
-            )}
-            <div className="flex justify-end pt-2 border-t border-slate-100">
-              <Button size="sm" variant="primary" onClick={() => setImpactProposal(null)}>
-                Close Report
-              </Button>
-            </div>
-          </div>
-        </div>
-      )}
+      <DecisionImpactModal
+        proposal={impactProposal}
+        onClose={() => setImpactProposal(null)}
+      />
     </div>
   );
 }

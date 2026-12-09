@@ -8,6 +8,9 @@ import {
 import {
   AI_RATE_LIMIT,
   checkRateLimit,
+  checkUpstashRateLimit,
+  evictExpiredBuckets,
+  getRateLimitBucketCount,
   resetRateLimiter,
 } from '@/lib/api/rateLimit';
 
@@ -16,9 +19,17 @@ describe('API HTTP Helpers & Rate Limiter', () => {
     resetRateLimiter();
   });
 
-  it('extracts client IP from x-forwarded-for or x-real-ip', () => {
+  it('ignores spoofed x-forwarded-for and trusts x-vercel-forwarded-for or x-real-ip', () => {
+    const spoofedOnly = new Request('http://localhost', {
+      headers: { 'x-forwarded-for': '1.2.3.4, 10.0.0.1' },
+    });
+    expect(getClientIp(spoofedOnly)).toBe('unknown');
+
     const req1 = new Request('http://localhost', {
-      headers: { 'x-forwarded-for': '198.51.100.1, 10.0.0.1' },
+      headers: {
+        'x-forwarded-for': '9.9.9.9',
+        'x-vercel-forwarded-for': '198.51.100.1',
+      },
     });
     expect(getClientIp(req1)).toBe('198.51.100.1');
 
@@ -26,6 +37,32 @@ describe('API HTTP Helpers & Rate Limiter', () => {
       headers: { 'x-real-ip': '198.51.100.2' },
     });
     expect(getClientIp(req2)).toBe('198.51.100.2');
+  });
+
+  it('evicts expired buckets and caps total bucket map size', () => {
+    const start = 1_000_000;
+    for (let i = 0; i < 10; i++) {
+      checkRateLimit({
+        scope: 'evict',
+        ip: `10.0.0.${i}`,
+        config: AI_RATE_LIMIT,
+        now: start,
+      });
+    }
+    expect(getRateLimitBucketCount()).toBe(10);
+
+    // Cap to maxSize = 4
+    evictExpiredBuckets(start + 1000, 120_000, 4);
+    expect(getRateLimitBucketCount()).toBeLessThanOrEqual(4);
+
+    // Expire remaining after TTL
+    evictExpiredBuckets(start + 200_000, 120_000, 5000);
+    expect(getRateLimitBucketCount()).toBe(0);
+  });
+
+  it('returns null from checkUpstashRateLimit when Upstash env vars are unset', async () => {
+    const res = await checkUpstashRateLimit('test:key', AI_RATE_LIMIT);
+    expect(res).toBeNull();
   });
 
   it('rejects oversized bodies with 413 and invalid JSON with 400', async () => {

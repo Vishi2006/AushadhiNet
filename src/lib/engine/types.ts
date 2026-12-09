@@ -239,7 +239,7 @@ export interface PurchaseOrderDraft {
   criticalFacilities: string[];
 }
 
-export interface NetworkKPIs {
+interface NetworkKPIs {
   criticalStockoutsCount: number;
   expiryRiskBatchesCount: number;
   activeProposalsCount: number;

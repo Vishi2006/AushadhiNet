@@ -2,11 +2,6 @@
 
 import React, { useState } from 'react';
 import { Bot, Send, User } from 'lucide-react';
-import type {
-  ExpiryRiskItem,
-  FacilityMedicineForecast,
-  TransferProposal,
-} from '@/lib/engine/types';
 import { Button, Card, StatusBadge } from '@/components/ui/primitives';
 
 interface ChatMessage {
@@ -17,9 +12,6 @@ interface ChatMessage {
 
 interface SupplyChatbotProps {
   scopeLabel: string;
-  forecasts: FacilityMedicineForecast[];
-  expiryRisks: ExpiryRiskItem[];
-  transferProposals: TransferProposal[];
 }
 
 const STARTER_PROMPTS = [
@@ -28,12 +20,7 @@ const STARTER_PROMPTS = [
   'Explain the recommended transfers',
 ];
 
-export function SupplyChatbot({
-  scopeLabel,
-  forecasts,
-  expiryRisks,
-  transferProposals,
-}: SupplyChatbotProps) {
+export function SupplyChatbot({ scopeLabel }: SupplyChatbotProps) {
   const [messages, setMessages] = useState<ChatMessage[]>([
     {
       role: 'assistant',
@@ -52,43 +39,11 @@ export function SupplyChatbot({
     setLoading(true);
 
     try {
-      const critical = forecasts
-        .filter((f) => f.riskStatus === 'CRITICAL')
-        .sort((a, b) => a.daysOfStock - b.daysOfStock);
-      const wastage = expiryRisks.filter((e) => e.status === 'WASTAGE_RISK');
-
       const res = await fetch('/api/ai/chat', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           message: trimmed,
-          context: {
-            scopeLabel,
-            criticalCount: critical.length,
-            expiryRiskCount: wastage.length,
-            topCritical: critical.slice(0, 5).map((c) => ({
-              facilityName: c.facilityName,
-              medicineName: c.medicineName,
-              currentStock: c.currentStock,
-              dailyBurnRate: c.dailyBurnRate,
-              daysOfStock: c.daysOfStock,
-            })),
-            topExpiry: wastage.slice(0, 5).map((e) => ({
-              facilityName: e.facilityName,
-              medicineName: e.medicineName,
-              batchNumber: e.batchNumber,
-              daysUntilExpiry: e.daysUntilExpiry,
-              atRiskUnits: e.atRiskUnits,
-              atRiskValueINR: e.atRiskValueINR,
-            })),
-            topTransfers: transferProposals.slice(0, 5).map((t) => ({
-              donorFacilityName: t.donorFacilityName,
-              recipientFacilityName: t.recipientFacilityName,
-              medicineName: t.medicineName,
-              quantity: t.quantity,
-              rupeesSaved: t.rupeesSaved,
-            })),
-          },
         }),
       });
 

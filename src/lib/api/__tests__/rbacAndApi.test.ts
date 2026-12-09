@@ -64,10 +64,17 @@ const MED_1 = '33333333-3333-4333-8333-333333333333';
 
 function setAuthUser(
   role: 'super_admin' | 'pharmacist' | 'hospital_admin' | 'procurement_officer' | 'network_coordinator',
-  facilityId: string | null
+  facilityId: string | null,
+  isDemo = false
 ) {
   mockGetUser.mockResolvedValue({
-    data: { user: { id: 'user-1', email: `${role}@jaipurhealth.in` } },
+    data: {
+      user: {
+        id: 'user-1',
+        email: `${role}@jaipurhealth.in`,
+        app_metadata: isDemo ? { is_demo: true } : {},
+      },
+    },
   });
   mockProfileSelect.mockResolvedValue({
     data: {
@@ -239,13 +246,35 @@ describe('API RBAC, Facility Isolation & Security Controls', () => {
       const res = await signupPost(
         new Request('http://localhost/api/auth/signup', {
           method: 'POST',
-          headers: { 'x-forwarded-for': '203.0.113.10' },
+          headers: { 'x-real-ip': '203.0.113.10' },
           body: '{}',
         })
       );
       lastStatus = res.status;
     }
     expect(lastStatus).toBe(429);
+  });
+
+  it('blocks demo super_admin sessions from destructive /api/seed and PATCH /api/admin/users', async () => {
+    setAuthUser('super_admin', null, true);
+    const seedPost = (await import('@/app/api/seed/route')).POST;
+    const usersPatch = (await import('@/app/api/admin/users/route')).PATCH;
+
+    expect((await seedPost()).status).toBe(403);
+    expect(
+      (
+        await usersPatch(
+          new Request('http://localhost/api/admin/users', {
+            method: 'PATCH',
+            body: JSON.stringify({
+              user_id: FAC_A,
+              roles: ['pharmacist'],
+              facility_id: null,
+            }),
+          })
+        )
+      ).status
+    ).toBe(403);
   });
 
   it('maps role permissions accurately', () => {
@@ -258,5 +287,25 @@ describe('API RBAC, Facility Isolation & Security Controls', () => {
     expect(pharm.canManageInventory).toBe(true);
     expect(pharm.canManageUsers).toBe(false);
     expect(pharm.canApproveTransfers).toBe(false);
+  });
+
+  it('falls back to lowest-privilege pharmacist profile when profiles row is missing', async () => {
+    mockGetUser.mockResolvedValue({
+      data: {
+        user: {
+          id: 'no-prof-1',
+          email: 'noprof@jaipurhealth.in',
+          user_metadata: { role: 'super_admin' },
+          app_metadata: {},
+        },
+      },
+    });
+    mockProfileSelect.mockResolvedValue({ data: null });
+
+    const { getAuthenticatedContext } = await import('@/lib/auth/serverAuth');
+    const ctx = await getAuthenticatedContext();
+    expect(ctx?.profile.role).toBe('pharmacist');
+    expect(ctx?.profile.facility_id).toBeNull();
+    expect(ctx?.permissions.isSuperAdmin).toBe(false);
   });
 });

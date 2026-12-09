@@ -21,7 +21,7 @@ AushadhiNet separates **deterministic quantitative computation** from **optional
 - **FEFO Expiry Scanner (`src/lib/engine/expiry.ts`)**: Evaluates batches in First-Expired-First-Out order, flagging batches where `daysUntilExpiry < quantity / dailyBurnRate` (or already expired / expiring within 90 days at zero burn) as `WASTAGE_RISK`.
 - **Redistribution Solver (`src/lib/engine/redistribution.ts`)**: Weighted min-cost matching that enforces a hard **14-day donor safety floor**, prioritizes FEFO expiring batches, enforces cold-chain compatibility, and ranks donors by estimated straight-line Haversine distance.
 - **Procurement (`src/lib/engine/procurement.ts`)**: Computes non-negative Purchase Order drafts for net deficits remaining after incoming transfers.
-- **Grounding Guarantee**: All numbers, forecasts, dates, and transfer quantities are computed deterministically by the engine and programmatically validated against engine outputs before display (`src/lib/ai/grounding.ts`); unverified LLM responses are discarded in favor of deterministic templates (`source: "fallback"`).
+- **Server-Side AI Grounding (`src/lib/ai/grounding.ts`)**: `/api/ai/chat` and `/api/ai/explain` recompute all telemetry and transfer proposals on the server (never trusting client-supplied numbers or context). Every number, date, medicine, and facility in an LLM response is programmatically validated against the deterministic engine output; unverified outputs are discarded in favor of deterministic templates (`source: "fallback"`).
 
 ---
 
@@ -29,7 +29,7 @@ AushadhiNet separates **deterministic quantitative computation** from **optional
 
 1. **Telemetry & CSV Ingestion**: Facilities record batches and daily dispensing via the UI or bulk CSV upload (`/api/ingestion`, supporting downloadable sample CSVs and row-level Zod validation).
 2. **Scoped Analysis (`/api/dashboard`)**: Server-side routes authenticate via Supabase SSR, enforce RBAC via `requirePermission()`, isolate facility-scoped users via `scopeDashboardDataForUser()`, and cache network datasets with `unstable_cache` (invalidated on writes via `revalidateTag`).
-3. **Action & Audit**: Coordinators approve/reject/complete transfers (`/api/transfers` using atomic Postgres RPC `complete_transfer_order`), raise POs (`/api/procurement`), and trigger critical stockout/wastage alerts (`src/lib/notify`).
+3. **Validated Transfer Lifecycle & Alerts**: `POST /api/transfers` validates batch ownership, quantity, expiry, cold-chain compatibility, and the 14-day donor safety floor server-side, computes `rupees_saved` on the server, enforces separation of duties (transfer creator cannot approve), and executes atomic inventory reconciliation via Postgres RPC `complete_transfer_order`. Critical stockouts and wastage risks trigger configurable webhook alerts (`src/lib/notify`).
 
 ---
 
@@ -37,7 +37,7 @@ AushadhiNet separates **deterministic quantitative computation** from **optional
 
 - Daily consumption is recorded at the facility-medicine level; AushadhiNet is **designed to avoid patient PII**, and facility codes (e.g., `HFR-RJ-001`) are **illustrative identifiers, not real ABDM HFR IDs**.
 - Inter-facility transport distances use estimated straight-line Haversine kilometers rather than road-routing APIs.
-- All configuration constants (14-day safety floor, 60/40 WMA weights, lead-time buffers) live in `src/lib/engine/config.ts`.
+- All engine constants (14-day safety floor, 60/40 WMA weights, lead-time buffers) live in `src/lib/engine/config.ts`.
 
 ---
 
@@ -50,9 +50,10 @@ AushadhiNet separates **deterministic quantitative computation** from **optional
 2. Copy `.env.example` to `.env.local` and configure:
    - `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY`
    - `OPENROUTER_API_KEY` (optional; falls back to deterministic templates when unset)
-   - `DEMO_MODE=false` (set `DEMO_MODE=true` only in controlled demo environments to enable `/api/auth/demo`)
+   - `DEMO_MODE=false` (set `DEMO_MODE=true` only in controlled demo environments to enable `/api/auth/demo`; demo sessions are blocked from destructive endpoints)
    - `ALERT_WEBHOOK_URL` (optional webhook for `CRITICAL_STOCKOUT` and `WASTAGE_RISK` alerts)
-3. Apply `supabase/schema.sql` and `supabase/migrations/002_*.sql` through `005_*.sql` in Supabase.
+   - `UPSTASH_REDIS_REST_URL` and `UPSTASH_REDIS_REST_TOKEN` (optional distributed rate-limit store)
+3. Apply [`supabase/schema.sql`](supabase/schema.sql) and [`supabase/migrations/002_*.sql`](supabase/migrations) through `006_harden_auth_and_rpc.sql` in Supabase SQL Editor (or run `supabase db push` / `supabase start`).
 4. Run locally:
    ```bash
    npm run dev
@@ -63,28 +64,36 @@ AushadhiNet separates **deterministic quantitative computation** from **optional
 ## Testing
 
 - **Lint**: `npm run lint` (includes `eslint-plugin-jsx-a11y` and `@typescript-eslint/no-explicit-any: error`)
-- **Typecheck**: `npx tsc --noEmit` (`strict` + `noUncheckedIndexedAccess`)
-- **Unit, RBAC, Concurrency & Axe Accessibility Tests**:
+- **Typecheck**: `npm run typecheck` (`strict` + `noUncheckedIndexedAccess`)
+- **Dead-code check**: `npm run deadcode` (`knip`)
+- **Unit, RBAC, API Trust-Boundary & jsdom Axe Tests** (85 tests across 16 files; 91.14% statements, 80.05% branches, 93.05% lines):
   ```bash
-  npm test -- --coverage
+  npm run test:coverage
   ```
-- **Production Build**: `npm run build`
+- **Database pgTAP Security & Concurrency Tests** (role escalation, RPC lockdown, `dblink` parallel completion):
+  ```bash
+  supabase start && supabase test db
+  ```
+- **WCAG AA Accessibility & Keyboard E2E Tests** (Playwright + `@axe-core/playwright` including `color-contrast` against built app):
+  ```bash
+  npm run build && npm run test:e2e
+  ```
 
 ---
 
 ## Security
 
-See [docs/SECURITY.md](file:///d:/coding/AushadhiNet/docs/SECURITY.md) and [docs/ARCHITECTURE.md](file:///d:/coding/AushadhiNet/docs/ARCHITECTURE.md) for full details.
+See [docs/SECURITY.md](docs/SECURITY.md) and [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for full details.
 
-- **Privilege-Escalation Prevention**: `POST /api/auth/signup` ignores/rejects client-supplied roles and assigns `pharmacist` with `facility_id: null`; `005_prevent_role_escalation.sql` blocks non-admin role/facility changes at the database layer.
-- **Email Confirmation & Demo Gate**: Production signups require email confirmation (`NODE_ENV !== 'development'`). Demo login is gated by `DEMO_MODE=true` with no hardcoded passwords or service-role keys in client bundles.
-- **API Hardening**: Central `requirePermission()`, Zod `.strict()` schemas, body-size limits, generic error handling, CSP + security headers in `next.config.ts`, prompt sanitization, and per-user/per-IP token-bucket rate limiting on `/api/ai/*` and `/api/auth/*`.
+- **Database & Signup Privilege-Escalation Prevention**: `POST /api/auth/signup` rejects client-supplied roles via `.strict()` Zod and assigns `pharmacist` with `facility_id: null`. `005_prevent_role_escalation.sql` and `006_harden_auth_and_rpc.sql` enforce lowest-privilege defaults via `auth.users` and `profiles` triggers, revoke `UPDATE` on `(role, roles, facility_id)`, restrict `profiles`/`audit_logs` `SELECT` policies, and lock down `SECURITY DEFINER` RPCs to `service_role` only.
+- **Email Confirmation & Demo Isolation**: Production signups require email confirmation (`NODE_ENV !== 'development'`). Demo login has no hardcoded passwords or service-role keys in client bundles, flags demo users with `app_metadata.is_demo`, and blocks demo sessions from destructive endpoints (`/api/seed`, `PATCH /api/admin/users`).
+- **API Hardening & CSP**: Central `requirePermission()`, `.strict()` Zod schemas, 64 KB / 2 MB body-size caps, PII-free structured error logging (`src/lib/log.ts`), per-request nonce CSP (no `'unsafe-inline'`/`'unsafe-eval'` in production `script-src`), `Strict-Transport-Security`, `Permissions-Policy`, prompt sanitization, and bounded rate limiting on `/api/ai/*` and `/api/auth/*` (deriving IP from `x-vercel-forwarded-for` / `request.ip` / `x-real-ip`).
 
 ---
 
 ## Limitations
 
-- **Rate Limiter Scope**: The built-in rate limiter (`src/lib/api/rateLimit.ts`) uses an in-memory token bucket per server instance; multi-instance production deployments should back it with Redis/Upstash.
+- **Rate Limiter Default**: When `UPSTASH_REDIS_REST_URL` / `UPSTASH_REDIS_REST_TOKEN` are unset, the rate limiter falls back to a bounded in-memory token bucket per server instance.
 - **Distance Estimation**: Straight-line Haversine distance does not account for road network conditions or mountain/rural terrain travel times.
 - **Single-District Seed**: Built-in seed data models an illustrative Jaipur district network for demonstration.
 
@@ -99,15 +108,22 @@ src/
 │   ├── dashboard/          # Authenticated Command Center page
 │   └── login/              # Login, self-registration, and gated demo access
 ├── components/
-│   ├── dashboard/          # Role-scoped UI tabs, CSV upload card, lazy-loaded Recharts & React Flow views
+│   ├── dashboard/          # Modular role-scoped UI tabs, CSV upload card, lazy-loaded Recharts & React Flow views
 │   └── ui/                 # Accessible UI primitives (Button, Card, StatusBadge)
 └── lib/
-    ├── ai/                 # OpenRouter client, prompt sanitizer, deterministic output grounding validator
-    ├── api/                # Request body parser, generic error handler, token-bucket rate limiter
-    ├── auth/               # RBAC permissions, facility scoping, requirePermission()
+    ├── ai/                 # OpenRouter client, prompt sanitizer, server-grounded output validator
+    ├── api/                # Trusted-IP parser, body-size limits, structured error handler, bounded/Upstash rate limiter
+    ├── auth/               # RBAC permissions, facility scoping, requirePermission() with demo-session guard
+    ├── dashboard/          # Cached server-side scoped dashboard loader shared across routes
     ├── engine/             # Pure deterministic engines (config, forecast, mlForecast, expiry, redistribution, procurement, transfers)
     ├── ingestion/          # CSV parser and Zod row-level validator
     ├── notify/             # Alert channel abstraction & webhook implementation
     ├── seed/               # Server-only Jaipur network seeder
-    └── supabase/           # SSR, browser, and server-only admin Supabase clients
+    ├── supabase/           # SSR, browser, and server-only admin Supabase clients
+    └── log.ts              # PII-free structured server error logger
+supabase/
+├── migrations/             # 001_initial_schema.sql through 006_harden_auth_and_rpc.sql
+├── tests/                  # pgTAP database security & dblink concurrency tests
+└── schema.sql              # Consolidated idempotent schema
+tests/e2e/                  # Playwright + @axe-core/playwright WCAG AA & keyboard navigation tests
 ```

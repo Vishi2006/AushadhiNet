@@ -67,7 +67,8 @@ export async function GET(request: Request) {
 export async function PATCH(request: Request) {
   const auth = await requirePermission(
     'canManageUsers',
-    'Forbidden: Super Admin access required'
+    'Forbidden: Super Admin access required',
+    { disallowDemo: true }
   );
   if (!auth.ok) return auth.response;
 

@@ -1,5 +1,5 @@
 -- AushadhiNet: Idempotent Supabase Schema, RLS Policies, and Atomic Transfer RPC
--- Zero patient PII stored anywhere (DPDP Act 2023 & ABDM HFR compliant).
+-- Zero patient PII stored anywhere; facility codes are illustrative demonstration identifiers.
 
 create extension if not exists "pgcrypto";
 
@@ -111,18 +111,16 @@ as $$
   select role from public.profiles where id = auth.uid() limit 1;
 $$;
 
--- RLS Policies: Authenticated READ access
+-- RLS Policies: Scoped READ access (profiles & audit_logs restricted; see migrations 003-006)
 drop policy if exists "Authenticated users can read profiles" on public.profiles;
-create policy "Authenticated users can read profiles"
+drop policy if exists "Scoped read access on profiles" on public.profiles;
+create policy "Scoped read access on profiles"
   on public.profiles for select
   to authenticated
-  using (true);
+  using (id = auth.uid());
 
+-- Profiles are created by server (service_role) or auth.users trigger; never self-inserted with elevated roles.
 drop policy if exists "Users can insert own profile" on public.profiles;
-create policy "Users can insert own profile"
-  on public.profiles for insert
-  to authenticated
-  with check (auth.uid() = id);
 
 drop policy if exists "Authenticated users can read facilities" on public.facilities;
 create policy "Authenticated users can read facilities"
@@ -155,10 +153,11 @@ create policy "Authenticated users can read transfer_orders"
   using (true);
 
 drop policy if exists "Authenticated users can read audit_logs" on public.audit_logs;
-create policy "Authenticated users can read audit_logs"
+drop policy if exists "Scoped read access on audit_logs" on public.audit_logs;
+create policy "Scoped read access on audit_logs"
   on public.audit_logs for select
   to authenticated
-  using (true);
+  using (public.current_user_role() in ('super_admin', 'cmo'));
 
 -- RLS Policies: Role-based WRITE access
 drop policy if exists "CMO and Pharmacist can insert facilities" on public.facilities;
@@ -328,3 +327,6 @@ begin
   return v_transfer_id;
 end;
 $$;
+
+revoke execute on function public.execute_transfer_order(uuid, uuid, uuid, uuid, int, numeric, jsonb) from public, anon, authenticated;
+grant execute on function public.execute_transfer_order(uuid, uuid, uuid, uuid, int, numeric, jsonb) to service_role;

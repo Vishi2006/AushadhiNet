@@ -201,7 +201,7 @@ export default function LoginPage() {
           <Card className="p-5 space-y-3">
             <div className="flex items-center justify-between">
               <h2 className="text-xs font-semibold uppercase tracking-wider text-slate-700">
-                Demo Access (Gated by DEMO_MODE)
+                Demo Role Access
               </h2>
               <span className="text-[11px] text-slate-600 font-mono">
                 Backend-Isolated Views

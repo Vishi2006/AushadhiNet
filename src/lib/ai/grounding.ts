@@ -1,4 +1,4 @@
-export interface ExplainProposalContext {
+interface ExplainProposalContext {
   donorFacilityName: string;
   donorHfrCode: string;
   recipientFacilityName: string;

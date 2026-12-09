@@ -5,11 +5,16 @@ import type { Profile } from '@/lib/engine/types';
 
 export interface AuthenticatedContext {
   userId: string;
+  isDemo: boolean;
   profile: Profile;
   permissions: RolePermissions;
 }
 
 export type PermissionKey = keyof Omit<RolePermissions, 'roles' | 'primaryRole'>;
+
+export interface RequirePermissionOptions {
+  disallowDemo?: boolean;
+}
 
 export async function getAuthenticatedContext(): Promise<AuthenticatedContext | null> {
   const supabase = await createClient();
@@ -40,6 +45,7 @@ export async function getAuthenticatedContext(): Promise<AuthenticatedContext | 
 
   return {
     userId: user.id,
+    isDemo: Boolean(user.app_metadata?.is_demo),
     profile,
     permissions: getPermissions(profile),
   };
@@ -47,7 +53,8 @@ export async function getAuthenticatedContext(): Promise<AuthenticatedContext | 
 
 export async function requirePermission(
   permission?: PermissionKey | ((permissions: RolePermissions) => boolean),
-  forbiddenMessage = 'Forbidden'
+  forbiddenMessage = 'Forbidden',
+  options?: RequirePermissionOptions
 ): Promise<
   | { ok: true; ctx: AuthenticatedContext }
   | { ok: false; response: NextResponse }
@@ -57,6 +64,16 @@ export async function requirePermission(
     return {
       ok: false,
       response: NextResponse.json({ error: 'Unauthorized' }, { status: 401 }),
+    };
+  }
+
+  if (options?.disallowDemo && ctx.isDemo) {
+    return {
+      ok: false,
+      response: NextResponse.json(
+        { error: 'Forbidden: Destructive action is disabled for demo sessions' },
+        { status: 403 }
+      ),
     };
   }
 

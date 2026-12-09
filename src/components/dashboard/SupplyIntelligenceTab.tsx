@@ -400,12 +400,7 @@ export function SupplyIntelligenceTab({
       )}
 
       {/* Role-Scoped AI Supply Assistant */}
-      <SupplyChatbot
-        scopeLabel={scopeLabel}
-        forecasts={forecasts}
-        expiryRisks={expiryRisks}
-        transferProposals={transferProposals}
-      />
+      <SupplyChatbot scopeLabel={scopeLabel} />
     </div>
   );
 }

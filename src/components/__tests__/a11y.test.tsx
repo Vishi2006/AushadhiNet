@@ -145,7 +145,6 @@ describe('Automated Accessibility (axe-core)', () => {
       <RedistributionTab
         proposals={samplePayload.analysis.transferProposals}
         transferOrders={[]}
-        forecasts={[]}
         facilities={samplePayload.facilities}
         medicines={samplePayload.medicines}
         canApproveTransfers={true}

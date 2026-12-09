@@ -1,4 +1,4 @@
-export type AlertEventType = 'CRITICAL_STOCKOUT' | 'WASTAGE_RISK';
+type AlertEventType = 'CRITICAL_STOCKOUT' | 'WASTAGE_RISK';
 
 export interface AlertEvent {
   type: AlertEventType;

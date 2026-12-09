@@ -129,5 +129,18 @@ describe('CSV Ingestion & Alert Notifications', () => {
     const res = parseIngestionCsv('inventory_batches', badHeader);
     expect(res.rows).toHaveLength(0);
     expect(res.errors[0]?.message).toContain('Missing required columns');
+
+    // Empty CSV & mismatched column count
+    expect(parseIngestionCsv('inventory_batches', 'facility_code').errors).toHaveLength(1);
+    const colMismatch = parseIngestionCsv(
+      'inventory_batches',
+      'facility_code,medicine_name,batch_number,quantity,expiry_date\nHFR-RJ-003,Paracetamol'
+    );
+    expect(colMismatch.errors[0]?.message).toContain('Expected 5 columns');
+
+    // Empty alerts array returns skipped
+    return dispatchCriticalAlerts([]).then((r) => {
+      expect(r.skipped).toBe(true);
+    });
   });
 });

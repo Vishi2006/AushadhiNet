@@ -7,7 +7,8 @@ import { seedJaipurNetwork } from '@/lib/seed/jaipurData';
 export async function POST() {
   const auth = await requirePermission(
     'isSuperAdmin',
-    'Forbidden: Super Admin access required to reset demo data'
+    'Forbidden: Super Admin access required to reset demo data',
+    { disallowDemo: true }
   );
   if (!auth.ok) return auth.response;
 

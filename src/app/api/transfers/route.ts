@@ -3,9 +3,23 @@ import { NextResponse } from 'next/server';
 import { z } from 'zod';
 import { handleApiError, parseJsonBody } from '@/lib/api/http';
 import { requirePermission } from '@/lib/auth/serverAuth';
+import { ENGINE_CONFIG } from '@/lib/engine/config';
+import { diffDays } from '@/lib/engine/expiry';
+import { computeWeightedBurnRate } from '@/lib/engine/forecast';
 import { isValidTransferTransition } from '@/lib/engine/transfers';
-import type { TransferStatus } from '@/lib/engine/types';
+import type { ConsumptionLog, TransferStatus } from '@/lib/engine/types';
 import { createAdminClient } from '@/lib/supabase/admin';
+
+const aiBriefSchema = z
+  .object({
+    rootCause: z.string().max(1500),
+    whyThisDonor: z.string().max(1500),
+    riskIfDelayed: z.string().max(1500),
+    formalTransferOrderText: z.string().max(3000),
+    source: z.enum(['verified', 'fallback']).optional(),
+    generatedBy: z.enum(['openrouter', 'deterministic-fallback', 'fallback']).optional(),
+  })
+  .strict();
 
 const createTransferSchema = z
   .object({
@@ -14,8 +28,7 @@ const createTransferSchema = z
     medicine_id: z.string().uuid(),
     batch_id: z.string().uuid(),
     quantity: z.number().int().positive().max(10_000_000),
-    rupees_saved: z.number().nonnegative().max(1_000_000_000).default(0),
-    ai_brief: z.record(z.string(), z.unknown()).nullable().optional(),
+    ai_brief: aiBriefSchema.nullable().optional(),
     status: z.enum(['proposed', 'pending_approval']).default('pending_approval'),
     notes: z.string().max(1000).optional(),
   })
@@ -46,6 +59,14 @@ export async function POST(request: Request) {
   try {
     const { ctx } = auth;
     const input = parsed.data;
+
+    if (input.donor_facility_id === input.recipient_facility_id) {
+      return NextResponse.json(
+        { error: 'Donor and recipient facilities must differ' },
+        { status: 400 }
+      );
+    }
+
     if (
       ctx.permissions.isFacilityScoped &&
       ctx.profile.facility_id !== input.donor_facility_id &&
@@ -59,14 +80,48 @@ export async function POST(request: Request) {
 
     const admin = createAdminClient();
 
-    const { data: duplicate } = await admin
-      .from('transfer_orders')
-      .select('id')
-      .eq('donor_facility_id', input.donor_facility_id)
-      .eq('recipient_facility_id', input.recipient_facility_id)
-      .eq('batch_id', input.batch_id)
-      .in('status', ['proposed', 'pending_approval', 'approved', 'in_transit'])
-      .maybeSingle();
+    const [
+      { data: batch },
+      { data: medicine },
+      { data: facilities },
+      { data: donorBatches },
+      { data: donorLogs },
+      { data: duplicate },
+    ] = await Promise.all([
+      admin
+        .from('inventory_batches')
+        .select('id, facility_id, medicine_id, quantity, expiry_date')
+        .eq('id', input.batch_id)
+        .maybeSingle(),
+      admin
+        .from('medicines')
+        .select('id, requires_cold_chain, unit_cost_inr')
+        .eq('id', input.medicine_id)
+        .maybeSingle(),
+      admin
+        .from('facilities')
+        .select('id, has_cold_chain')
+        .in('id', [input.donor_facility_id, input.recipient_facility_id]),
+      admin
+        .from('inventory_batches')
+        .select('quantity')
+        .eq('facility_id', input.donor_facility_id)
+        .eq('medicine_id', input.medicine_id)
+        .gt('quantity', 0),
+      admin
+        .from('consumption_logs')
+        .select('id, facility_id, medicine_id, date, units_consumed')
+        .eq('facility_id', input.donor_facility_id)
+        .eq('medicine_id', input.medicine_id),
+      admin
+        .from('transfer_orders')
+        .select('id')
+        .eq('donor_facility_id', input.donor_facility_id)
+        .eq('recipient_facility_id', input.recipient_facility_id)
+        .eq('batch_id', input.batch_id)
+        .in('status', ['proposed', 'pending_approval', 'approved', 'in_transit'])
+        .maybeSingle(),
+    ]);
 
     if (duplicate) {
       return NextResponse.json(
@@ -78,6 +133,74 @@ export async function POST(request: Request) {
       );
     }
 
+    if (
+      !batch ||
+      batch.facility_id !== input.donor_facility_id ||
+      batch.medicine_id !== input.medicine_id
+    ) {
+      return NextResponse.json(
+        { error: 'Batch does not belong to the specified donor facility and medicine' },
+        { status: 400 }
+      );
+    }
+
+    if (input.quantity > batch.quantity) {
+      return NextResponse.json(
+        { error: 'Requested quantity exceeds available batch stock' },
+        { status: 400 }
+      );
+    }
+
+    if (diffDays(new Date(), batch.expiry_date) <= 0) {
+      return NextResponse.json(
+        { error: 'Cannot transfer an expired batch' },
+        { status: 400 }
+      );
+    }
+
+    if (!medicine) {
+      return NextResponse.json({ error: 'Medicine not found' }, { status: 400 });
+    }
+
+    const donorFac = (facilities ?? []).find((f) => f.id === input.donor_facility_id);
+    const recipientFac = (facilities ?? []).find(
+      (f) => f.id === input.recipient_facility_id
+    );
+    if (!donorFac || !recipientFac) {
+      return NextResponse.json({ error: 'Facility not found' }, { status: 400 });
+    }
+
+    if (
+      medicine.requires_cold_chain &&
+      (!donorFac.has_cold_chain || !recipientFac.has_cold_chain)
+    ) {
+      return NextResponse.json(
+        { error: 'Cold-chain compatibility required at both donor and recipient' },
+        { status: 400 }
+      );
+    }
+
+    const donorTotalStock = (donorBatches ?? []).reduce(
+      (sum, b) => sum + b.quantity,
+      0
+    );
+    const donorBurnRate = computeWeightedBurnRate(
+      (donorLogs as ConsumptionLog[] | null) ?? []
+    );
+    const donorSafetyFloor = Math.ceil(
+      donorBurnRate * ENGINE_CONFIG.DONOR_SAFETY_FLOOR_DAYS
+    );
+    if (donorTotalStock - input.quantity < donorSafetyFloor) {
+      return NextResponse.json(
+        { error: 'Transfer would breach donor 14-day safety stock floor' },
+        { status: 400 }
+      );
+    }
+
+    const serverRupeesSaved = Number(
+      (input.quantity * Number(medicine.unit_cost_inr)).toFixed(2)
+    );
+
     const { data: order, error } = await admin
       .from('transfer_orders')
       .insert({
@@ -87,13 +210,13 @@ export async function POST(request: Request) {
         batch_id: input.batch_id,
         quantity: input.quantity,
         status: input.status,
-        rupees_saved: input.rupees_saved,
+        rupees_saved: serverRupeesSaved,
         ai_brief: input.ai_brief ?? null,
         notes: input.notes ?? null,
         created_by: ctx.userId,
       })
       .select(
-        'id, donor_facility_id, recipient_facility_id, medicine_id, batch_id, quantity, status, rupees_saved, ai_brief, notes, created_at, updated_at'
+        'id, donor_facility_id, recipient_facility_id, medicine_id, batch_id, quantity, status, rupees_saved, ai_brief, notes, created_by, approved_by, created_at, updated_at'
       )
       .single();
 
@@ -114,6 +237,7 @@ export async function POST(request: Request) {
         donor_facility_id: input.donor_facility_id,
         recipient_facility_id: input.recipient_facility_id,
         quantity: input.quantity,
+        rupees_saved: serverRupeesSaved,
         status: input.status,
       },
     });
@@ -129,7 +253,7 @@ export async function POST(request: Request) {
     revalidateTag('dashboard-data', { expire: 0 });
     return NextResponse.json({ ok: true, order });
   } catch (err) {
-    return handleApiError(err, 'Failed to create transfer order');
+    return handleApiError(err, 'Failed to create transfer order', '/api/transfers');
   }
 }
 
@@ -148,7 +272,7 @@ export async function PATCH(request: Request) {
     const { data: existing, error: fetchErr } = await admin
       .from('transfer_orders')
       .select(
-        'id, donor_facility_id, recipient_facility_id, medicine_id, batch_id, quantity, status'
+        'id, donor_facility_id, recipient_facility_id, medicine_id, batch_id, quantity, status, created_by'
       )
       .eq('id', id)
       .single();
@@ -174,6 +298,13 @@ export async function PATCH(request: Request) {
           error:
             'Forbidden: Only Network Coordinator, Hospital Admin, or Super Admin can approve/reject transfers',
         },
+        { status: 403 }
+      );
+    }
+
+    if (needsApprovalRole && existing.created_by === ctx.userId) {
+      return NextResponse.json(
+        { error: 'Forbidden: Transfer creator cannot approve or reject their own order' },
         { status: 403 }
       );
     }
@@ -213,7 +344,7 @@ export async function PATCH(request: Request) {
       const { data: completedOrder } = await admin
         .from('transfer_orders')
         .select(
-          'id, donor_facility_id, recipient_facility_id, medicine_id, batch_id, quantity, status, rupees_saved, ai_brief, notes, created_at, updated_at'
+          'id, donor_facility_id, recipient_facility_id, medicine_id, batch_id, quantity, status, rupees_saved, ai_brief, notes, created_by, approved_by, created_at, updated_at'
         )
         .eq('id', id)
         .single();
@@ -236,7 +367,7 @@ export async function PATCH(request: Request) {
       .update(updateFields)
       .eq('id', id)
       .select(
-        'id, donor_facility_id, recipient_facility_id, medicine_id, batch_id, quantity, status, rupees_saved, ai_brief, notes, created_at, updated_at'
+        'id, donor_facility_id, recipient_facility_id, medicine_id, batch_id, quantity, status, rupees_saved, ai_brief, notes, created_by, approved_by, created_at, updated_at'
       )
       .single();
 
@@ -265,6 +396,6 @@ export async function PATCH(request: Request) {
     revalidateTag('dashboard-data', { expire: 0 });
     return NextResponse.json({ ok: true, order: updated });
   } catch (err) {
-    return handleApiError(err, 'Failed to update transfer order');
+    return handleApiError(err, 'Failed to update transfer order', '/api/transfers');
   }
 }

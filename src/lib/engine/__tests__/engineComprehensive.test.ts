@@ -177,6 +177,45 @@ describe('ML Forecast Engine (comprehensive)', () => {
     expect(res.backtest.wapePct).not.toBeNull();
     expect(res.series.length).toBe(24);
   });
+
+  it('covers DECLINING, STABLE, zero-burn, duplicate dates, and custom horizonDays in mlForecast', () => {
+    const decliningLogs = makeLogs('fac-1', 'med-1', [
+      10, 15, 20, 25, 30, 35, 40, 45, 50, 55,
+    ]);
+    const declining = predictDemandSeries(decliningLogs, 3);
+    expect(declining.trendDirection).toBe('DECLINING');
+    expect(declining.series.length).toBe(13);
+
+    const stableLogs = makeLogs('fac-1', 'med-1', [
+      20, 20, 20, 20, 20, 20, 20,
+    ]);
+    const stable = predictDemandSeries(stableLogs, 7);
+    expect(stable.trendDirection).toBe('STABLE');
+    expect(stable.backtest.observationCount).toBe(7);
+
+    const zeroLogs: ConsumptionLog[] = Array.from({ length: 8 }, (_, idx) => ({
+      id: `z-${idx}`,
+      facility_id: 'fac-1',
+      medicine_id: 'med-1',
+      date: `2026-11-${String(10 + idx).padStart(2, '0')}`,
+      units_consumed: 0,
+    }));
+    // Add duplicate date entry with negative value (clamped to 0)
+    zeroLogs.push({
+      id: 'z-dup',
+      facility_id: 'fac-1',
+      medicine_id: 'med-1',
+      date: '2026-11-10',
+      units_consumed: -5,
+    });
+    const zeroRes = predictDemandSeries(zeroLogs, 7);
+    expect(zeroRes.backtest.wapePct).toBe(0);
+    expect(zeroRes.trendPercent).toBe(0);
+
+    // Zero horizonDays edge case
+    const zeroHorizon = predictDemandSeries(decliningLogs, 0);
+    expect(zeroHorizon.next14DayTotal).toBe(0);
+  });
 });
 
 describe('Expiry Scanner (comprehensive)', () => {

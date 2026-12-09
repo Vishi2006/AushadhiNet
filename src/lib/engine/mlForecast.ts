@@ -2,7 +2,7 @@ import { ENGINE_CONFIG } from './config';
 import { addDaysIso } from './forecast';
 import type { ConsumptionLog } from './types';
 
-export interface MLDemandPoint {
+interface MLDemandPoint {
   date: string;
   actual: number | null;
   predicted: number | null;
@@ -10,7 +10,7 @@ export interface MLDemandPoint {
   upperBound: number | null;
 }
 
-export interface MLBacktestMetrics {
+interface MLBacktestMetrics {
   dataStatus: 'VALID' | 'INSUFFICIENT_DATA';
   observationCount: number;
   evaluationWindowDays: number;
@@ -37,28 +37,26 @@ function fitOlsAndHolt(values: number[]) {
   let sumXY = 0;
   let sumXX = 0;
 
-  for (let i = 0; i < n; i++) {
-    const val = values[i] ?? 0;
+  for (const [i, val] of values.entries()) {
     sumX += i;
     sumY += val;
     sumXY += i * val;
     sumXX += i * i;
   }
 
-  const meanX = n > 0 ? sumX / n : 0;
-  const meanY = n > 0 ? sumY / n : 0;
+  const meanX = sumX / n;
+  const meanY = sumY / n;
   const denom = sumXX - n * meanX * meanX;
   const slope = denom !== 0 ? (sumXY - n * meanX * meanY) / denom : 0;
   const intercept = meanY - slope * meanX;
 
   const alpha = ENGINE_CONFIG.HOLT_ALPHA;
   const beta = ENGINE_CONFIG.HOLT_BETA;
-  let level = values[0] ?? 0;
-  let holtTrend = n > 1 ? (values[1] ?? level) - level : 0;
+  let level = values[0]!;
+  let holtTrend = n > 1 ? values[1]! - level : 0;
 
   const fitted: number[] = [];
-  for (let i = 0; i < n; i++) {
-    const val = values[i] ?? 0;
+  for (const [i, val] of values.entries()) {
     const olsVal = Math.max(0, intercept + slope * i);
     const holtPred = Math.max(0, level + holtTrend);
     fitted.push(0.5 * olsVal + 0.5 * holtPred);
@@ -153,14 +151,14 @@ export function predictDemandSeries(
     const olsTest = trainFit.intercept + trainFit.slope * (splitIdx - 1 + h);
     const holtTest = trainFit.level + trainFit.holtTrend * h;
     const pred = Math.max(0, 0.5 * olsTest + 0.5 * holtTest);
-    const actualVal = testValues[h - 1] ?? 0;
+    const actualVal = testValues[h - 1]!;
     const err = actualVal - pred;
     absErrSum += Math.abs(err);
     sqErrSum += err * err;
     actualSum += actualVal;
   }
 
-  const testN = Math.max(1, testValues.length);
+  const testN = testValues.length;
   const mae = Number((absErrSum / testN).toFixed(2));
   const rmse = Number(Math.sqrt(sqErrSum / testN).toFixed(2));
   const wapePct =
@@ -172,21 +170,20 @@ export function predictDemandSeries(
   const fullFit = fitOlsAndHolt(values);
   let fullSqErr = 0;
   for (let i = 0; i < n; i++) {
-    const err = (values[i] ?? 0) - (fullFit.fitted[i] ?? 0);
+    const err = values[i]! - fullFit.fitted[i]!;
     fullSqErr += err * err;
   }
-  const se = n > 2 ? Math.sqrt(fullSqErr / (n - 2)) : 0;
+  const se = Math.sqrt(fullSqErr / (n - 2));
 
   const series: MLDemandPoint[] = sorted.map(([date, actual], i) => ({
     date: date.slice(5),
     actual,
-    predicted: Number((fullFit.fitted[i] ?? 0).toFixed(1)),
+    predicted: Number(fullFit.fitted[i]!.toFixed(1)),
     lowerBound: null,
     upperBound: null,
   }));
 
-  const lastEntry = sorted[n - 1];
-  const lastDate = new Date(`${lastEntry?.[0] ?? '2026-01-01'}T00:00:00Z`);
+  const lastDate = new Date(`${sorted[n - 1]![0]}T00:00:00Z`);
   let next7Sum = 0;
   let next14Total = 0;
 

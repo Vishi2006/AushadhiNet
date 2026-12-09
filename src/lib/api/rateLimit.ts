@@ -6,6 +6,7 @@ interface Bucket {
 }
 
 const buckets = new Map<string, Bucket>();
+const MAX_RATE_LIMIT_BUCKETS = 5000;
 
 export interface RateLimitConfig {
   maxTokens: number;
@@ -22,12 +23,34 @@ export const AI_RATE_LIMIT: RateLimitConfig = {
   refillIntervalMs: 60_000,
 };
 
-function consumeToken(key: string, config: RateLimitConfig, now = Date.now()): {
+export function evictExpiredBuckets(
+  now = Date.now(),
+  ttlMs = 120_000,
+  maxSize = MAX_RATE_LIMIT_BUCKETS
+): void {
+  for (const [key, bucket] of buckets.entries()) {
+    if (now - bucket.lastRefillMs > ttlMs) {
+      buckets.delete(key);
+    }
+  }
+  while (buckets.size >= maxSize) {
+    const oldestKey = buckets.keys().next().value;
+    if (!oldestKey) break;
+    buckets.delete(oldestKey);
+  }
+}
+
+function consumeToken(
+  key: string,
+  config: RateLimitConfig,
+  now = Date.now()
+): {
   allowed: boolean;
   retryAfterSeconds: number;
 } {
   const existing = buckets.get(key);
   if (!existing) {
+    evictExpiredBuckets(now, config.refillIntervalMs * 2);
     buckets.set(key, { tokens: config.maxTokens - 1, lastRefillMs: now });
     return { allowed: true, retryAfterSeconds: 0 };
   }
@@ -55,17 +78,57 @@ function consumeToken(key: string, config: RateLimitConfig, now = Date.now()): {
 }
 
 /**
- * Enforces per-IP and optional per-user in-memory token-bucket rate limiting.
- * Limitation: state is per server instance; multi-instance deployments should use Redis/Upstash.
+ * Optional Upstash Redis REST sliding-window check when UPSTASH_REDIS_REST_URL
+ * and UPSTASH_REDIS_REST_TOKEN are configured.
+ */
+export async function checkUpstashRateLimit(
+  key: string,
+  config: RateLimitConfig
+): Promise<{ allowed: boolean; retryAfterSeconds: number } | null> {
+  const url = process.env.UPSTASH_REDIS_REST_URL;
+  const token = process.env.UPSTASH_REDIS_REST_TOKEN;
+  if (!url || !token) return null;
+
+  try {
+    const res = await fetch(`${url}/pipeline`, {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${token}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify([
+        ['INCR', key],
+        ['PEXPIRE', key, config.refillIntervalMs, 'NX'],
+      ]),
+    });
+    if (!res.ok) return null;
+    const results = (await res.json()) as Array<{ result?: number }>;
+    const count = results[0]?.result ?? 1;
+    if (count > config.maxTokens) {
+      return {
+        allowed: false,
+        retryAfterSeconds: Math.max(1, Math.ceil(config.refillIntervalMs / 1000)),
+      };
+    }
+    return { allowed: true, retryAfterSeconds: 0 };
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Enforces per-IP and optional per-user rate limiting using a bounded in-memory
+ * token bucket (with optional Upstash Redis REST adapter via env vars).
  */
 export function checkRateLimit(params: {
   scope: string;
   ip: string;
   userId?: string | null;
   config: RateLimitConfig;
+  now?: number;
 }): NextResponse | null {
-  const { scope, ip, userId, config } = params;
-  const ipResult = consumeToken(`${scope}:ip:${ip}`, config);
+  const { scope, ip, userId, config, now = Date.now() } = params;
+  const ipResult = consumeToken(`${scope}:ip:${ip}`, config, now);
   if (!ipResult.allowed) {
     return NextResponse.json(
       { error: 'Too many requests. Please try again later.' },
@@ -77,7 +140,7 @@ export function checkRateLimit(params: {
   }
 
   if (userId) {
-    const userResult = consumeToken(`${scope}:user:${userId}`, config);
+    const userResult = consumeToken(`${scope}:user:${userId}`, config, now);
     if (!userResult.allowed) {
       return NextResponse.json(
         { error: 'Too many requests. Please try again later.' },
@@ -90,6 +153,10 @@ export function checkRateLimit(params: {
   }
 
   return null;
+}
+
+export function getRateLimitBucketCount(): number {
+  return buckets.size;
 }
 
 export function resetRateLimiter(): void {
