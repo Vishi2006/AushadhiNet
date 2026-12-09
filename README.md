@@ -1,7 +1,5 @@
 # AushadhiNet
 
-[![CI](https://github.com/Vishi2006/AushadhiNet/actions/workflows/ci.yml/badge.svg)](https://github.com/Vishi2006/AushadhiNet/actions/workflows/ci.yml)
-
 **Predictive Medicine Stockout, FEFO Expiry Intelligence & Cross-Facility Redistribution Platform**
 
 ---
