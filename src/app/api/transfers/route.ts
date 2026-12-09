@@ -7,7 +7,7 @@ import { requirePermission } from '@/lib/auth/serverAuth';
 import { ENGINE_CONFIG } from '@/lib/engine/config';
 import { diffDays } from '@/lib/engine/expiry';
 import { computeWeightedBurnRate } from '@/lib/engine/forecast';
-import { haversineDistanceKm } from '@/lib/engine/redistribution';
+import { buildTransferProposalMetrics } from '@/lib/engine/transferMetrics';
 import { isValidTransferTransition } from '@/lib/engine/transfers';
 import type { AIBrief, ConsumptionLog, TransferStatus } from '@/lib/engine/types';
 import { createAdminClient } from '@/lib/supabase/admin';
@@ -218,61 +218,76 @@ export async function POST(request: Request) {
     const recipientBurnRate = computeWeightedBurnRate(
       (recipientLogs as ConsumptionLog[] | null) ?? []
     );
-    const safeRecipientBurn = recipientBurnRate > 0 ? recipientBurnRate : 1;
-    const recipientDaysBefore = Number(
-      (recipientTotalStock / safeRecipientBurn).toFixed(1)
-    );
-    const recipientDaysAfter = Number(
-      ((recipientTotalStock + input.quantity) / safeRecipientBurn).toFixed(1)
-    );
-    const stockoutDaysPrevented = Math.max(
-      1,
-      Math.round(input.quantity / safeRecipientBurn)
-    );
-    const donorDaysRemainingAfter =
-      donorBurnRate > 0
-        ? Math.max(
-            0,
-            Math.round((donorTotalStock - input.quantity) / donorBurnRate)
-          )
-        : 90;
-    const distanceKm =
-      typeof donorFac.lat === 'number' &&
-      typeof donorFac.lng === 'number' &&
-      typeof recipientFac.lat === 'number' &&
-      typeof recipientFac.lng === 'number'
-        ? Number(
-            haversineDistanceKm(
-              donorFac.lat,
-              donorFac.lng,
-              recipientFac.lat,
-              recipientFac.lng
-            ).toFixed(1)
-          )
-        : 1;
-
-    const serverAiBrief: AIBrief = buildDeterministicExplainFallback({
-      proposal: {
-        donorFacilityName: donorFac.name ?? input.donor_facility_id,
-        donorHfrCode: donorFac.hfr_code ?? 'DONOR',
-        recipientFacilityName: recipientFac.name ?? input.recipient_facility_id,
-        recipientHfrCode: recipientFac.hfr_code ?? 'RECIPIENT',
-        medicineName: medicine.name ?? input.medicine_id,
-        batchNumber: batch.batch_number ?? input.batch_id,
-        batchExpiryDate: batch.expiry_date,
-        daysUntilExpiry,
-        isExpiringBatch: daysUntilExpiry <= 30,
-        quantity: input.quantity,
-        unitCostInr: Number(medicine.unit_cost_inr),
-        rupeesSaved: serverRupeesSaved,
-        distanceKm,
-        stockoutDaysPrevented,
-        donorDaysRemainingAfter,
-        recipientDaysAfter,
-      },
-      recipientDaysBefore,
-      recipientDailyBurnRate: Number(safeRecipientBurn.toFixed(1)),
+    const metrics = buildTransferProposalMetrics({
+      donorTotalStock,
+      donorBurnRate,
+      recipientTotalStock,
+      recipientBurnRate,
+      quantity: input.quantity,
+      donorLat: donorFac.lat,
+      donorLng: donorFac.lng,
+      recipientLat: recipientFac.lat,
+      recipientLng: recipientFac.lng,
+      donorHfrCode: donorFac.hfr_code,
+      recipientHfrCode: recipientFac.hfr_code,
     });
+
+    const donorLabel = metrics.donorHfrCode
+      ? `${donorFac.name ?? 'Donor Facility'} (${metrics.donorHfrCode})`
+      : donorFac.name ?? 'Donor Facility';
+    const recipientLabel = metrics.recipientHfrCode
+      ? `${recipientFac.name ?? 'Recipient Facility'} (${metrics.recipientHfrCode})`
+      : recipientFac.name ?? 'Recipient Facility';
+    const distClause =
+      metrics.distanceKm !== null
+        ? `${metrics.distanceKm} km away`
+        : 'distance unavailable';
+    const donorDaysClause =
+      metrics.donorDaysRemainingAfter !== null
+        ? `retains ${metrics.donorDaysRemainingAfter} days of stock after releasing ${input.quantity} units`
+        : `releases ${input.quantity} units (no recent donor consumption recorded)`;
+    const recipientImpactClause =
+      metrics.stockoutDaysPrevented !== null && metrics.recipientDaysAfter !== null
+        ? `Extends recipient coverage by +${metrics.stockoutDaysPrevented} days (to ${metrics.recipientDaysAfter} days total).`
+        : `Transfers ${input.quantity} units (no recent recipient consumption recorded).`;
+
+    const serverAiBrief: AIBrief =
+      metrics.distanceKm !== null &&
+      metrics.donorDaysRemainingAfter !== null &&
+      metrics.recipientDaysAfter !== null &&
+      metrics.stockoutDaysPrevented !== null &&
+      metrics.donorHfrCode !== null &&
+      metrics.recipientHfrCode !== null
+        ? buildDeterministicExplainFallback({
+            proposal: {
+              donorFacilityName: donorFac.name ?? 'Donor Facility',
+              donorHfrCode: metrics.donorHfrCode,
+              recipientFacilityName: recipientFac.name ?? 'Recipient Facility',
+              recipientHfrCode: metrics.recipientHfrCode,
+              medicineName: medicine.name ?? 'Essential Medicine',
+              batchNumber: batch.batch_number ?? batch.id,
+              batchExpiryDate: batch.expiry_date,
+              daysUntilExpiry,
+              isExpiringBatch: daysUntilExpiry <= 30,
+              quantity: input.quantity,
+              unitCostInr: Number(medicine.unit_cost_inr),
+              rupeesSaved: serverRupeesSaved,
+              distanceKm: metrics.distanceKm,
+              stockoutDaysPrevented: metrics.stockoutDaysPrevented,
+              donorDaysRemainingAfter: metrics.donorDaysRemainingAfter,
+              recipientDaysAfter: metrics.recipientDaysAfter,
+            },
+            recipientDaysBefore: metrics.recipientDaysBefore ?? undefined,
+            recipientDailyBurnRate: metrics.recipientDailyBurnRate ?? undefined,
+          })
+        : {
+            rootCause: `${recipientLabel} requires ${medicine.name ?? 'Essential Medicine'} (${metrics.recipientDailyBurnRate !== null ? `burn rate ${metrics.recipientDailyBurnRate} units/day` : 'no recent consumption recorded'}).`,
+            whyThisDonor: `${donorLabel} (${distClause}) ${donorDaysClause} from batch ${batch.batch_number ?? batch.id} (exp. ${batch.expiry_date}).`,
+            riskIfDelayed: `Delaying this transfer risks an imminent stockout at ${recipientFac.name ?? 'Recipient Facility'} and potential wastage of ₹${Math.round(serverRupeesSaved).toLocaleString('en-IN')}.`,
+            formalTransferOrderText: `GOVERNMENT OF RAJASTHAN — DISTRICT HEALTH SUPPLY ORDER\nOrder Ref: TRF-${batch.batch_number ?? batch.id}\nFrom: ${donorLabel}\nTo: ${recipientLabel}\nItem: ${medicine.name ?? 'Essential Medicine'} | Batch: ${batch.batch_number ?? batch.id} (Exp: ${batch.expiry_date})\nQuantity: ${input.quantity} units | Est. Value Preserved: ₹${Math.round(serverRupeesSaved).toLocaleString('en-IN')}\nImpact: ${recipientImpactClause}`,
+            source: 'fallback',
+            generatedBy: 'fallback',
+          };
 
     const { data: order, error } = await admin
       .from('transfer_orders')
@@ -340,13 +355,6 @@ export async function PATCH(request: Request) {
   try {
     const { ctx } = auth;
     const { id, status, notes } = parsed.data;
-
-    if (ctx.isDemo && (status === 'approved' || status === 'completed')) {
-      return NextResponse.json(
-        { error: 'Forbidden: Demo sessions cannot approve or complete transfers' },
-        { status: 403 }
-      );
-    }
     const admin = createAdminClient();
 
     const { data: existing, error: fetchErr } = await admin

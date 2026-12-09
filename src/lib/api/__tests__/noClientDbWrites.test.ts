@@ -1,6 +1,14 @@
 import fs from 'node:fs';
 import path from 'node:path';
+import ts from 'typescript';
 import { describe, expect, it } from 'vitest';
+
+const FORBIDDEN_WRITE_METHODS = new Set([
+  'insert',
+  'update',
+  'upsert',
+  'delete',
+]);
 
 function collectClientFiles(dir: string): string[] {
   const results: string[] = [];
@@ -22,21 +30,62 @@ function collectClientFiles(dir: string): string[] {
   return results;
 }
 
-describe('Client-side DB write guard', () => {
-  it('ensures no "use client" file calls .from(...).insert/update/upsert/delete or .rpc(', () => {
+function chainContainsFromCall(expr: ts.Expression): boolean {
+  let current: ts.Expression = expr;
+  while (ts.isCallExpression(current) || ts.isPropertyAccessExpression(current)) {
+    if (ts.isCallExpression(current)) {
+      if (
+        ts.isPropertyAccessExpression(current.expression) &&
+        current.expression.name.text === 'from'
+      ) {
+        return true;
+      }
+      current = current.expression;
+    } else {
+      current = current.expression;
+    }
+  }
+  return false;
+}
+
+describe('Client-side DB write guard (TypeScript AST)', () => {
+  it('forbids .from(...).insert/update/upsert/delete and .rpc( inside "use client" files', () => {
     const srcDir = path.resolve(process.cwd(), 'src');
     const clientFiles = collectClientFiles(srcDir);
     expect(clientFiles.length).toBeGreaterThan(0);
 
     const violations: string[] = [];
+
     for (const file of clientFiles) {
       const content = fs.readFileSync(file, 'utf8');
-      if (/\.from\([^)]*\)[\s\S]{0,120}\.(insert|update|upsert|delete)\(/.test(content)) {
-        violations.push(`${path.relative(process.cwd(), file)}: direct .from().write()`);
-      }
-      if (/\.rpc\(/.test(content)) {
-        violations.push(`${path.relative(process.cwd(), file)}: direct .rpc()`);
-      }
+      const sourceFile = ts.createSourceFile(
+        file,
+        content,
+        ts.ScriptTarget.Latest,
+        true
+      );
+
+      const visit = (node: ts.Node) => {
+        if (
+          ts.isCallExpression(node) &&
+          ts.isPropertyAccessExpression(node.expression)
+        ) {
+          const methodName = node.expression.name.text;
+          if (methodName === 'rpc') {
+            violations.push(`${path.relative(process.cwd(), file)}: .rpc()`);
+          } else if (
+            FORBIDDEN_WRITE_METHODS.has(methodName) &&
+            chainContainsFromCall(node.expression.expression)
+          ) {
+            violations.push(
+              `${path.relative(process.cwd(), file)}: .from().${methodName}()`
+            );
+          }
+        }
+        ts.forEachChild(node, visit);
+      };
+
+      visit(sourceFile);
     }
 
     expect(violations).toEqual([]);

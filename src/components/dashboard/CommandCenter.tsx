@@ -338,11 +338,8 @@ export function CommandCenter({ initialPayload, isDemo = false }: CommandCenterP
                   : facilities
               }
               medicines={medicines}
-              batches={batches}
               consumptionLogs={consumptionLogs}
               forecasts={analysis.forecasts}
-              actorId={profile.id}
-              actorRole={profile.role}
               onRefresh={() => refreshDashboard()}
             />
           )}

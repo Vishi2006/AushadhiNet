@@ -27,3 +27,14 @@
 
 ## 5. Privacy & Data Scope
 - AushadhiNet operates exclusively on aggregate facility-level medicine stock and daily dispensing counts; it is designed to avoid patient PII. Facility codes (e.g., `HFR-RJ-001`) are illustrative demonstration identifiers, not real ABDM Health Facility Registry IDs.
+
+
+## Threat-Model & Verification Matrix
+
+| Attack / Risk | Mitigation & Migration | Proving Test |
+|---|---|---|
+| Client self-assigns `super_admin` on signup | `.strict()` Zod in `/api/auth/signup` + `005`/`006` triggers & column-level `UPDATE` revoke | `01_security_and_concurrency.sql`, `rbacAndApi.test.ts` |
+| Direct client `INSERT`/`UPDATE`/`DELETE` via browser Supabase key | `007_lock_direct_writes.sql` drops write policies & revokes table writes from `anon, authenticated` | `02_direct_writes.sql`, `noClientDbWrites.test.ts` |
+| Unauthorized `complete_transfer_order` RPC or double-decrement race | `006_harden_auth_and_rpc.sql` revokes `EXECUTE` from `public, anon, authenticated` + `FOR UPDATE` row lock | `01_security_and_concurrency.sql` (`dblink`), `transfersLifecycle.test.ts` |
+| Client-forged `rupees_saved` or `ai_brief` in `POST /api/transfers` | Server-side computation via `buildTransferProposalMetrics()` + `buildDeterministicExplainFallback()` | `transfersLifecycle.test.ts`, `transferMetrics.test.ts` |
+| Demo session privilege abuse (`/api/seed`, `/api/admin/users`, catalogue) | `app_metadata.is_demo` + `disallowDemo: true` in `requirePermission()` | `demoSafetyAndBranches.test.ts` |

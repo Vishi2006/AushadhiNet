@@ -62,11 +62,8 @@ describe('AnalyticsHistoryTab dispensing form', () => {
             supplier_lead_time_days: 4,
           },
         ]}
-        batches={[]}
         consumptionLogs={[]}
         forecasts={[]}
-        actorId="user-1"
-        actorRole="pharmacist"
         onRefresh={onRefresh}
       />
     );

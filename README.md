@@ -91,6 +91,18 @@ AushadhiNet separates **deterministic quantitative computation** from **optional
   npm run build && npm run test:e2e
   ```
 
+### Verification Status
+
+| Check | Command | Execution |
+|---|---|---|
+| ESLint (`--max-warnings 0`) | `npm run lint` | Automated in CI |
+| TypeScript (`strict`) | `npm run typecheck` | Automated in CI |
+| Dead-code (`knip`) | `npm run deadcode` | Automated in CI |
+| Unit, RBAC, API & jsdom A11y | `npm run test:coverage` | Automated in CI |
+| Production build | `npm run build` | Automated in CI |
+| Database pgTAP security & concurrency | `supabase start && supabase test db` | Manual / local Supabase |
+| Playwright WCAG AA E2E | `npm run test:e2e` | Manual / local Supabase + `DEMO_MODE=true` |
+
 ---
 
 ## Security
@@ -105,7 +117,7 @@ See [docs/SECURITY.md](docs/SECURITY.md) and [docs/ARCHITECTURE.md](docs/ARCHITE
 
 ## Limitations
 
-- **Demo Mode**: `DEMO_MODE` must remain off (`false` or unset) in production; when enabled for controlled demos, a persistent `Demo session` banner is shown and destructive endpoints are blocked.
+- **Demo Mode**: `DEMO_MODE` must remain off (`false` or unset) in production; in dedicated disposable demo environments (`DEMO_MODE=true`), a persistent `Demo session` banner is shown, destructive admin endpoints (`/api/seed`, `/api/admin/users`) remain blocked, and demo data is reset via nightly reseed.
 - **Rate Limiter Default**: When `UPSTASH_REDIS_REST_URL` / `UPSTASH_REDIS_REST_TOKEN` are unset, the rate limiter falls back to a bounded in-memory token bucket per server instance.
 - **Distance Estimation**: Straight-line Haversine distance does not account for road network conditions or mountain/rural terrain travel times.
 - **Single-District Seed**: Built-in seed data models an illustrative Jaipur district network for demonstration.

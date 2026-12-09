@@ -41,8 +41,7 @@ const patchPoSchema = z
 export async function POST(request: Request) {
   const auth = await requirePermission(
     'canManageProcurement',
-    'Forbidden: Procurement permissions required',
-    { disallowDemo: true }
+    'Forbidden: Procurement permissions required'
   );
   if (!auth.ok) return auth.response;
 
@@ -108,8 +107,7 @@ export async function POST(request: Request) {
 export async function PATCH(request: Request) {
   const auth = await requirePermission(
     (p) => p.canManageProcurement || p.canApproveTransfers,
-    'Forbidden',
-    { disallowDemo: true }
+    'Forbidden'
   );
   if (!auth.ok) return auth.response;
 

@@ -25,8 +25,7 @@ const ingestionRequestSchema = z
 export async function POST(request: Request) {
   const auth = await requirePermission(
     (p) => p.isSuperAdmin || p.roles.includes('pharmacist'),
-    'Forbidden: Super Admin or Pharmacist role required for CSV ingestion',
-    { disallowDemo: true }
+    'Forbidden: Super Admin or Pharmacist role required for CSV ingestion'
   );
   if (!auth.ok) return auth.response;
 

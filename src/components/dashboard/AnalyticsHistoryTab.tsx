@@ -26,20 +26,15 @@ import type {
   ConsumptionLog,
   Facility,
   FacilityMedicineForecast,
-  InventoryBatch,
   Medicine,
-  UserRole,
 } from '@/lib/engine/types';
 import { Card, StatusBadge } from '@/components/ui/primitives';
 
 interface AnalyticsHistoryTabProps {
   facilities: Facility[];
   medicines: Medicine[];
-  batches: InventoryBatch[];
   consumptionLogs: ConsumptionLog[];
   forecasts: FacilityMedicineForecast[];
-  actorId: string;
-  actorRole: UserRole;
   onRefresh: () => Promise<void>;
 }
 
@@ -55,11 +50,8 @@ const FACILITY_TYPE_LABELS: Record<Facility['type'], string> = {
 export function AnalyticsHistoryTab({
   facilities,
   medicines,
-  batches: _batches,
   consumptionLogs,
   forecasts,
-  actorId: _actorId,
-  actorRole: _actorRole,
   onRefresh,
 }: AnalyticsHistoryTabProps) {
   const [selectedFacilityId, setSelectedFacilityId] = useState<string>('ALL');

@@ -25,8 +25,7 @@ const createFacilitySchema = z
 export async function POST(request: Request) {
   const auth = await requirePermission(
     'canManageFacilities',
-    'Forbidden: Super Admin access required to register facilities',
-    { disallowDemo: true }
+    'Forbidden: Super Admin access required to register facilities'
   );
   if (!auth.ok) return auth.response;
 

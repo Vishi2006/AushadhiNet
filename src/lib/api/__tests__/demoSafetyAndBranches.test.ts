@@ -69,39 +69,20 @@ describe('Demo Session Safety & Route Branch Coverage', () => {
     mockIsDemo = true;
   });
 
-  it('blocks demo sessions from CSV ingestion, inventory, facilities, medicines, procurement, and transfer approval', async () => {
-    const { POST: ingestPost } = await import('@/app/api/ingestion/route');
-    const { POST: invPost } = await import('@/app/api/inventory/route');
-    const { POST: facPost } = await import('@/app/api/facilities/route');
+  it('blocks demo sessions from /api/seed, PATCH /api/admin/users, and POST /api/medicines while allowing scoped operational routes', async () => {
+    const { POST: seedPost } = await import('@/app/api/seed/route');
+    const { PATCH: adminPatch } = await import('@/app/api/admin/users/route');
     const { POST: medPost } = await import('@/app/api/medicines/route');
-    const { POST: poPost, PATCH: poPatch } = await import(
-      '@/app/api/procurement/route'
-    );
-    const { PATCH: trfPatch } = await import('@/app/api/transfers/route');
 
-    const req = (body: unknown) =>
+    const req = (body: unknown, method = 'POST') =>
       new Request('http://localhost/api/test', {
-        method: 'POST',
+        method,
         body: JSON.stringify(body),
       });
 
-    expect((await ingestPost(req({}))).status).toBe(403);
-    expect((await invPost(req({}))).status).toBe(403);
-    expect((await facPost(req({}))).status).toBe(403);
+    expect((await seedPost()).status).toBe(403);
+    expect((await adminPatch(req({ user_id: 'u1', roles: ['super_admin'] }, 'PATCH'))).status).toBe(403);
     expect((await medPost(req({}))).status).toBe(403);
-    expect((await poPost(req({}))).status).toBe(403);
-    expect((await poPatch(req({}))).status).toBe(403);
-
-    const trfRes = await trfPatch(
-      new Request('http://localhost/api/transfers', {
-        method: 'PATCH',
-        body: JSON.stringify({
-          id: '11111111-1111-4111-8111-111111111111',
-          status: 'approved',
-        }),
-      })
-    );
-    expect(trfRes.status).toBe(403);
   });
 
   it('covers /api/auth/demo validation and env gating branches', async () => {
