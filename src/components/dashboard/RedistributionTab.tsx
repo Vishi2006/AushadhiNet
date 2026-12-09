@@ -105,7 +105,6 @@ export function RedistributionTab({
           medicine_id: proposal.medicineId,
           batch_id: proposal.batchId,
           quantity: proposal.quantity,
-          ai_brief: briefs[proposal.id] ?? null,
           status: 'pending_approval',
         }),
       });

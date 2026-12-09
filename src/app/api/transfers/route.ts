@@ -1,6 +1,7 @@
 import { revalidateTag } from 'next/cache';
 import { NextResponse } from 'next/server';
 import { z } from 'zod';
+import { buildDeterministicExplainFallback } from '@/app/api/ai/explain/route';
 import { handleApiError, parseJsonBody } from '@/lib/api/http';
 import { requirePermission } from '@/lib/auth/serverAuth';
 import { ENGINE_CONFIG } from '@/lib/engine/config';
@@ -10,17 +11,6 @@ import { isValidTransferTransition } from '@/lib/engine/transfers';
 import type { ConsumptionLog, TransferStatus } from '@/lib/engine/types';
 import { createAdminClient } from '@/lib/supabase/admin';
 
-const aiBriefSchema = z
-  .object({
-    rootCause: z.string().max(1500),
-    whyThisDonor: z.string().max(1500),
-    riskIfDelayed: z.string().max(1500),
-    formalTransferOrderText: z.string().max(3000),
-    source: z.enum(['verified', 'fallback']).optional(),
-    generatedBy: z.enum(['openrouter', 'deterministic-fallback', 'fallback']).optional(),
-  })
-  .strict();
-
 const createTransferSchema = z
   .object({
     donor_facility_id: z.string().uuid(),
@@ -28,7 +18,6 @@ const createTransferSchema = z
     medicine_id: z.string().uuid(),
     batch_id: z.string().uuid(),
     quantity: z.number().int().positive().max(10_000_000),
-    ai_brief: aiBriefSchema.nullable().optional(),
     status: z.enum(['proposed', 'pending_approval']).default('pending_approval'),
     notes: z.string().max(1000).optional(),
   })
@@ -80,6 +69,10 @@ export async function POST(request: Request) {
 
     const admin = createAdminClient();
 
+    const thirtyDaysAgoIso = new Date(Date.now() - 30 * 86_400_000)
+      .toISOString()
+      .slice(0, 10);
+
     const [
       { data: batch },
       { data: medicine },
@@ -90,17 +83,17 @@ export async function POST(request: Request) {
     ] = await Promise.all([
       admin
         .from('inventory_batches')
-        .select('id, facility_id, medicine_id, quantity, expiry_date')
+        .select('id, facility_id, medicine_id, batch_number, quantity, expiry_date')
         .eq('id', input.batch_id)
         .maybeSingle(),
       admin
         .from('medicines')
-        .select('id, requires_cold_chain, unit_cost_inr')
+        .select('id, name, requires_cold_chain, unit_cost_inr')
         .eq('id', input.medicine_id)
         .maybeSingle(),
       admin
         .from('facilities')
-        .select('id, has_cold_chain')
+        .select('id, name, has_cold_chain')
         .in('id', [input.donor_facility_id, input.recipient_facility_id]),
       admin
         .from('inventory_batches')
@@ -112,7 +105,8 @@ export async function POST(request: Request) {
         .from('consumption_logs')
         .select('id, facility_id, medicine_id, date, units_consumed')
         .eq('facility_id', input.donor_facility_id)
-        .eq('medicine_id', input.medicine_id),
+        .eq('medicine_id', input.medicine_id)
+        .gte('date', thirtyDaysAgoIso),
       admin
         .from('transfer_orders')
         .select('id')
@@ -201,6 +195,28 @@ export async function POST(request: Request) {
       (input.quantity * Number(medicine.unit_cost_inr)).toFixed(2)
     );
 
+    const daysUntilExpiry = Math.max(0, diffDays(new Date(), batch.expiry_date));
+    const serverAiBrief = buildDeterministicExplainFallback({
+      proposal: {
+        donorFacilityName: donorFac.name ?? input.donor_facility_id,
+        donorHfrCode: input.donor_facility_id,
+        recipientFacilityName: recipientFac.name ?? input.recipient_facility_id,
+        recipientHfrCode: input.recipient_facility_id,
+        medicineName: medicine.name ?? input.medicine_id,
+        batchNumber: batch.batch_number ?? input.batch_id,
+        batchExpiryDate: batch.expiry_date,
+        daysUntilExpiry,
+        isExpiringBatch: daysUntilExpiry <= 30,
+        quantity: input.quantity,
+        unitCostInr: Number(medicine.unit_cost_inr),
+        rupeesSaved: serverRupeesSaved,
+        distanceKm: 0,
+        stockoutDaysPrevented: 0,
+        donorDaysRemainingAfter: 14,
+        recipientDaysAfter: 14,
+      },
+    }).formalTransferOrderText;
+
     const { data: order, error } = await admin
       .from('transfer_orders')
       .insert({
@@ -211,7 +227,7 @@ export async function POST(request: Request) {
         quantity: input.quantity,
         status: input.status,
         rupees_saved: serverRupeesSaved,
-        ai_brief: input.ai_brief ?? null,
+        ai_brief: serverAiBrief,
         notes: input.notes ?? null,
         created_by: ctx.userId,
       })

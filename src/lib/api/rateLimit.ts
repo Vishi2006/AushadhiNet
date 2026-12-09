@@ -18,6 +18,11 @@ export const AUTH_RATE_LIMIT: RateLimitConfig = {
   refillIntervalMs: 60_000,
 };
 
+export const DEMO_RATE_LIMIT: RateLimitConfig = {
+  maxTokens: 5,
+  refillIntervalMs: 60_000,
+};
+
 export const AI_RATE_LIMIT: RateLimitConfig = {
   maxTokens: 20,
   refillIntervalMs: 60_000,
@@ -128,6 +133,39 @@ export function checkRateLimit(params: {
   now?: number;
 }): NextResponse | null {
   const { scope, ip, userId, config, now = Date.now() } = params;
+
+  if (ip === 'unknown') {
+    if (userId) {
+      const userResult = consumeToken(`${scope}:user:${userId}`, config, now);
+      if (!userResult.allowed) {
+        return NextResponse.json(
+          { error: 'Too many requests. Please try again later.' },
+          {
+            status: 429,
+            headers: { 'Retry-After': String(userResult.retryAfterSeconds) },
+          }
+        );
+      }
+      return null;
+    }
+
+    const strictConfig: RateLimitConfig = {
+      maxTokens: Math.max(3, Math.floor(config.maxTokens / 3)),
+      refillIntervalMs: config.refillIntervalMs,
+    };
+    const sharedResult = consumeToken(`${scope}:shared:unknown`, strictConfig, now);
+    if (!sharedResult.allowed) {
+      return NextResponse.json(
+        { error: 'Too many requests. Please try again later.' },
+        {
+          status: 429,
+          headers: { 'Retry-After': String(sharedResult.retryAfterSeconds) },
+        }
+      );
+    }
+    return null;
+  }
+
   const ipResult = consumeToken(`${scope}:ip:${ip}`, config, now);
   if (!ipResult.allowed) {
     return NextResponse.json(

@@ -2,7 +2,7 @@ import { randomBytes } from 'node:crypto';
 import { NextResponse } from 'next/server';
 import { z } from 'zod';
 import { getClientIp, handleApiError, parseJsonBody } from '@/lib/api/http';
-import { AUTH_RATE_LIMIT, checkRateLimit } from '@/lib/api/rateLimit';
+import { DEMO_RATE_LIMIT, checkRateLimit } from '@/lib/api/rateLimit';
 import { DEMO_ACCOUNTS, seedJaipurNetwork } from '@/lib/seed/jaipurData';
 import { createAdminClient } from '@/lib/supabase/admin';
 import { createClient } from '@/lib/supabase/server';
@@ -32,7 +32,7 @@ export async function POST(request: Request) {
   const rateLimited = checkRateLimit({
     scope: 'auth:demo',
     ip: getClientIp(request),
-    config: AUTH_RATE_LIMIT,
+    config: DEMO_RATE_LIMIT,
   });
   if (rateLimited) return rateLimited;
 

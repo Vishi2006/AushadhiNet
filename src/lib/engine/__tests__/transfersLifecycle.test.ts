@@ -4,6 +4,7 @@ import { isValidTransferTransition } from '@/lib/engine/transfers';
 vi.mock('server-only', () => ({}));
 vi.mock('next/cache', () => ({
   revalidateTag: vi.fn(),
+  unstable_cache: (fn: unknown) => fn,
 }));
 
 let transferCompleted = false;
@@ -114,7 +115,9 @@ vi.mock('@/lib/supabase/admin', () => ({
         return {
           select: () => ({
             eq: () => ({
-              eq: async () => ({ data: mockDonorLogsRows }),
+              eq: () => ({
+                gte: async () => ({ data: mockDonorLogsRows }),
+              }),
             }),
           }),
         };
@@ -257,6 +260,21 @@ describe('Transfer Lifecycle, Validation & Concurrency', () => {
     );
     expect(rejected.status).toBe(400);
 
+    const rejectedBrief = await POST(
+      new Request('http://localhost/api/transfers', {
+        method: 'POST',
+        body: JSON.stringify({
+          donor_facility_id: FAC_A,
+          recipient_facility_id: FAC_B,
+          medicine_id: MED_1,
+          batch_id: BATCH_1,
+          quantity: 20,
+          ai_brief: 'Client forged brief',
+        }),
+      })
+    );
+    expect(rejectedBrief.status).toBe(400);
+
     const valid = await POST(
       new Request('http://localhost/api/transfers', {
         method: 'POST',
@@ -270,8 +288,11 @@ describe('Transfer Lifecycle, Validation & Concurrency', () => {
       })
     );
     expect(valid.status).toBe(200);
-    const body = (await valid.json()) as { order: { rupees_saved: number } };
+    const body = (await valid.json()) as {
+      order: { rupees_saved: number; ai_brief: string | null };
+    };
     expect(body.order.rupees_saved).toBe(250);
+    expect(body.order.ai_brief).toContain('20 units');
   });
 
   it('rejects transfers failing batch ownership, quantity, expiry, cold-chain, or 14-day floor', async () => {

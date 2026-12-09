@@ -1,5 +1,7 @@
 # AushadhiNet
 
+[![CI](https://github.com/Vishi2006/AushadhiNet/actions/workflows/ci.yml/badge.svg)](https://github.com/Vishi2006/AushadhiNet/actions/workflows/ci.yml)
+
 **Predictive Medicine Stockout, FEFO Expiry Intelligence & Cross-Facility Redistribution Platform**
 
 ---
@@ -51,7 +53,7 @@ AushadhiNet separates **deterministic quantitative computation** from **optional
    - `DEMO_MODE=false` (set `DEMO_MODE=true` only in controlled demo environments to enable `/api/auth/demo`; demo sessions are blocked from destructive endpoints)
    - `ALERT_WEBHOOK_URL` (optional webhook for `CRITICAL_STOCKOUT` and `WASTAGE_RISK` alerts)
    - `UPSTASH_REDIS_REST_URL` and `UPSTASH_REDIS_REST_TOKEN` (optional distributed rate-limit store)
-3. Apply [`supabase/schema.sql`](supabase/schema.sql) and [`supabase/migrations/002_*.sql`](supabase/migrations) through `006_harden_auth_and_rpc.sql` in Supabase SQL Editor (or run `supabase db push` / `supabase start`).
+3. Initialize the database using **either** [`supabase/schema.sql`](supabase/schema.sql) alone (consolidated schema) **or** [`supabase/migrations/001_initial_schema.sql`](supabase/migrations) through `007_lock_direct_writes.sql` in order (or `supabase db push` / `supabase start`) — **never both**.
 4. Run locally:
    ```bash
    npm run dev
@@ -64,15 +66,15 @@ AushadhiNet separates **deterministic quantitative computation** from **optional
 - **Lint**: `npm run lint` (includes `eslint-plugin-jsx-a11y` and `@typescript-eslint/no-explicit-any: error`)
 - **Typecheck**: `npm run typecheck` (`strict` + `noUncheckedIndexedAccess`)
 - **Dead-code check**: `npm run deadcode` (`knip`)
-- **Unit, RBAC, API Trust-Boundary & jsdom Axe Tests** (85 tests across 16 files; 91.14% statements, 80.05% branches, 93.05% lines):
+- **Unit, RBAC, API Trust-Boundary & jsdom Axe Tests** (86 tests across 16 files; 91.32% statements, 80.45% branches, 93.15% lines):
   ```bash
   npm run test:coverage
   ```
-- **Database pgTAP Security & Concurrency Tests** (role escalation, RPC lockdown, `dblink` parallel completion):
+- **Database pgTAP Security & Concurrency Tests** (CI-run; role escalation, direct-write lockdown, RPC lockdown, `dblink` parallel completion):
   ```bash
   supabase start && supabase test db
   ```
-- **WCAG AA Accessibility & Keyboard E2E Tests** (Playwright + `@axe-core/playwright` including `color-contrast` against built app):
+- **WCAG AA Accessibility & Keyboard E2E Tests** (CI-run with Playwright + `@axe-core/playwright` including `color-contrast` against built app; dashboard E2E requires a Supabase backend with `DEMO_MODE=true`):
   ```bash
   npm run build && npm run test:e2e
   ```
@@ -91,6 +93,7 @@ See [docs/SECURITY.md](docs/SECURITY.md) and [docs/ARCHITECTURE.md](docs/ARCHITE
 
 ## Limitations
 
+- **Demo Mode**: `DEMO_MODE` must remain off (`false` or unset) in production; when enabled for controlled demos, a persistent `Demo session` banner is shown and destructive endpoints are blocked.
 - **Rate Limiter Default**: When `UPSTASH_REDIS_REST_URL` / `UPSTASH_REDIS_REST_TOKEN` are unset, the rate limiter falls back to a bounded in-memory token bucket per server instance.
 - **Distance Estimation**: Straight-line Haversine distance does not account for road network conditions or mountain/rural terrain travel times.
 - **Single-District Seed**: Built-in seed data models an illustrative Jaipur district network for demonstration.
@@ -119,8 +122,10 @@ src/
     ├── seed/               # Server-only Jaipur network seeder
     ├── supabase/           # SSR, browser, and server-only admin Supabase clients
     └── log.ts              # PII-free structured server error logger
+    proxy.ts                # Next.js 16 proxy with per-request nonce CSP & auth redirects
 supabase/
-├── migrations/             # 001_initial_schema.sql through 006_harden_auth_and_rpc.sql
+├── migrations/             # 001_initial_schema.sql through 007_lock_direct_writes.sql
+└── tests/                  # 01_security_and_concurrency.sql, 02_direct_writes.sql pgTAP suites
 ├── tests/                  # pgTAP database security & dblink concurrency tests
 └── schema.sql              # Consolidated idempotent schema
 tests/e2e/                  # Playwright + @axe-core/playwright WCAG AA & keyboard navigation tests

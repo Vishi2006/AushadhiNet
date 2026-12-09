@@ -61,5 +61,5 @@ export default async function DashboardPage() {
     auditLogs: (auditRes.data as AuditLog[]) ?? [],
   });
 
-  return <CommandCenter initialPayload={initialPayload} />;
+  return <CommandCenter initialPayload={initialPayload} isDemo={ctx.isDemo} />;
 }

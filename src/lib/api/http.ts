@@ -6,16 +6,22 @@ const DEFAULT_MAX_BODY_BYTES = 64 * 1024; // 64 KB
 export const CSV_MAX_BODY_BYTES = 2 * 1024 * 1024; // 2 MB
 
 export function getClientIp(request: Request): string {
-  const vercelIp = request.headers.get('x-vercel-forwarded-for')?.split(',')[0]?.trim();
+  const vercelIp = request.headers
+    .get('x-vercel-forwarded-for')
+    ?.split(',')[0]
+    ?.trim();
   if (vercelIp) return vercelIp;
 
-  const reqWithIp = request as Request & { ip?: string };
-  if (typeof reqWithIp.ip === 'string' && reqWithIp.ip.trim()) {
-    return reqWithIp.ip.trim();
-  }
+  if (process.env.TRUSTED_PROXY === 'true') {
+    const realIp = request.headers.get('x-real-ip')?.trim();
+    if (realIp) return realIp;
 
-  const realIp = request.headers.get('x-real-ip')?.trim();
-  if (realIp) return realIp;
+    const forwarded = request.headers
+      .get('x-forwarded-for')
+      ?.split(',')[0]
+      ?.trim();
+    if (forwarded) return forwarded;
+  }
 
   return 'unknown';
 }

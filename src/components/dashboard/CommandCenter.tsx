@@ -66,9 +66,10 @@ type SectionKey =
 
 interface CommandCenterProps {
   initialPayload: ScopedDashboardPayload;
+  isDemo?: boolean;
 }
 
-export function CommandCenter({ initialPayload }: CommandCenterProps) {
+export function CommandCenter({ initialPayload, isDemo = false }: CommandCenterProps) {
   const router = useRouter();
   const [payload, setPayload] = useState<ScopedDashboardPayload>(initialPayload);
   const [activeSection, setActiveSection] = useState<SectionKey>('overview');
@@ -231,6 +232,9 @@ export function CommandCenter({ initialPayload }: CommandCenterProps) {
               </h2>
               {simulation && (
                 <StatusBadge variant="warning">Simulation Active</StatusBadge>
+              )}
+              {isDemo && (
+                <StatusBadge variant="clinical">Demo session</StatusBadge>
               )}
             </div>
             <p className="text-[11px] text-slate-500">

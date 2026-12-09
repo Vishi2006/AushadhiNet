@@ -159,43 +159,20 @@ create policy "Scoped read access on audit_logs"
   to authenticated
   using (public.current_user_role() in ('super_admin', 'cmo'));
 
--- RLS Policies: Role-based WRITE access
-drop policy if exists "CMO and Pharmacist can insert facilities" on public.facilities;
-create policy "CMO and Pharmacist can insert facilities"
-  on public.facilities for insert
-  to authenticated
-  with check (public.current_user_role() in ('cmo', 'pharmacist'));
+-- Direct client writes are revoked; all mutations go through server routes using service_role.
+revoke insert, update, delete on
+  public.facilities,
+  public.medicines,
+  public.inventory_batches,
+  public.consumption_logs,
+  public.transfer_orders
+from anon, authenticated;
 
-drop policy if exists "CMO and Pharmacist can insert inventory_batches" on public.inventory_batches;
-create policy "CMO and Pharmacist can insert inventory_batches"
-  on public.inventory_batches for insert
-  to authenticated
-  with check (public.current_user_role() in ('cmo', 'pharmacist'));
+revoke all on public.audit_logs from anon, authenticated;
+grant select on public.audit_logs to authenticated;
 
-drop policy if exists "CMO and Pharmacist can insert consumption_logs" on public.consumption_logs;
-create policy "CMO and Pharmacist can insert consumption_logs"
-  on public.consumption_logs for insert
-  to authenticated
-  with check (public.current_user_role() in ('cmo', 'pharmacist'));
-
-drop policy if exists "CMO and Pharmacist can insert audit_logs" on public.audit_logs;
-create policy "CMO and Pharmacist can insert audit_logs"
-  on public.audit_logs for insert
-  to authenticated
-  with check (public.current_user_role() in ('cmo', 'pharmacist'));
-
-drop policy if exists "CMO and Pharmacist can insert transfer_orders" on public.transfer_orders;
-create policy "CMO and Pharmacist can insert transfer_orders"
-  on public.transfer_orders for insert
-  to authenticated
-  with check (public.current_user_role() in ('cmo', 'pharmacist'));
-
-drop policy if exists "Only CMO can update transfer_orders" on public.transfer_orders;
-create policy "Only CMO can update transfer_orders"
-  on public.transfer_orders for update
-  to authenticated
-  using (public.current_user_role() = 'cmo')
-  with check (public.current_user_role() = 'cmo' and status in ('approved', 'rejected'));
+revoke update on public.profiles from anon, authenticated;
+grant update (full_name) on public.profiles to authenticated;
 
 -- Atomic Transfer Execution RPC (CMO only)
 create or replace function public.execute_transfer_order(

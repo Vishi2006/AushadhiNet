@@ -19,24 +19,56 @@ describe('API HTTP Helpers & Rate Limiter', () => {
     resetRateLimiter();
   });
 
-  it('ignores spoofed x-forwarded-for and trusts x-vercel-forwarded-for or x-real-ip', () => {
-    const spoofedOnly = new Request('http://localhost', {
-      headers: { 'x-forwarded-for': '1.2.3.4, 10.0.0.1' },
-    });
-    expect(getClientIp(spoofedOnly)).toBe('unknown');
+  it('uses only x-vercel-forwarded-for by default and honors x-real-ip/x-forwarded-for only when TRUSTED_PROXY=true', () => {
+    const prev = process.env.TRUSTED_PROXY;
+    try {
+      delete process.env.TRUSTED_PROXY;
+      const spoofedOnly = new Request('http://localhost', {
+        headers: { 'x-forwarded-for': '1.2.3.4, 10.0.0.1', 'x-real-ip': '198.51.100.2' },
+      });
+      expect(getClientIp(spoofedOnly)).toBe('unknown');
 
-    const req1 = new Request('http://localhost', {
-      headers: {
-        'x-forwarded-for': '9.9.9.9',
-        'x-vercel-forwarded-for': '198.51.100.1',
-      },
-    });
-    expect(getClientIp(req1)).toBe('198.51.100.1');
+      const vercelReq = new Request('http://localhost', {
+        headers: {
+          'x-forwarded-for': '9.9.9.9',
+          'x-vercel-forwarded-for': '198.51.100.1',
+        },
+      });
+      expect(getClientIp(vercelReq)).toBe('198.51.100.1');
 
-    const req2 = new Request('http://localhost', {
-      headers: { 'x-real-ip': '198.51.100.2' },
-    });
-    expect(getClientIp(req2)).toBe('198.51.100.2');
+      process.env.TRUSTED_PROXY = 'true';
+      const realIpReq = new Request('http://localhost', {
+        headers: { 'x-real-ip': '198.51.100.2' },
+      });
+      expect(getClientIp(realIpReq)).toBe('198.51.100.2');
+
+      const xffReq = new Request('http://localhost', {
+        headers: { 'x-forwarded-for': '203.0.113.5, 10.0.0.1' },
+      });
+      expect(getClientIp(xffReq)).toBe('203.0.113.5');
+    } finally {
+      if (prev === undefined) delete process.env.TRUSTED_PROXY;
+      else process.env.TRUSTED_PROXY = prev;
+    }
+  });
+
+  it('keys unknown-IP requests on userId for authenticated routes and uses a stricter shared bucket for unauthenticated routes', () => {
+    const start = 2_000_000;
+    // Authenticated unknown-IP requests are isolated per userId
+    const u1 = checkRateLimit({ scope: 'authd', userId: 'user-1', ip: 'unknown', config: { refillIntervalMs: 60_000, maxTokens: 2 }, now: start });
+    const u2 = checkRateLimit({ scope: 'authd', userId: 'user-2', ip: 'unknown', config: { refillIntervalMs: 60_000, maxTokens: 2 }, now: start });
+    expect(u1).toBeNull();
+    expect(u2).toBeNull();
+
+    // Unauthenticated unknown-IP requests share a stricter bucket (min 3 tokens)
+    const a1 = checkRateLimit({ scope: 'unauth', ip: 'unknown', config: { refillIntervalMs: 60_000, maxTokens: 1 }, now: start });
+    const a2 = checkRateLimit({ scope: 'unauth', ip: 'unknown', config: { refillIntervalMs: 60_000, maxTokens: 1 }, now: start });
+    const a3 = checkRateLimit({ scope: 'unauth', ip: 'unknown', config: { refillIntervalMs: 60_000, maxTokens: 1 }, now: start });
+    const a4 = checkRateLimit({ scope: 'unauth', ip: 'unknown', config: { refillIntervalMs: 60_000, maxTokens: 1 }, now: start });
+    expect(a1).toBeNull();
+    expect(a4?.status).toBe(429);
+    void a2;
+    void a3;
   });
 
   it('evicts expired buckets and caps total bucket map size', () => {

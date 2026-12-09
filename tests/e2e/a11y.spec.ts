@@ -52,10 +52,17 @@ test.describe('WCAG AA Accessibility & Keyboard Navigation (Playwright + axe-cor
     const probe = await page.request.post('/api/auth/demo', {
       data: { role: 'super_admin' },
     });
-    test.skip(
-      probe.status() !== 200,
-      'Demo login requires DEMO_MODE=true and a running Supabase instance'
-    );
+    if (probe.status() !== 200) {
+      if (process.env.CI) {
+        throw new Error(
+          `Demo login must succeed in CI (received status ${probe.status()})`
+        );
+      }
+      test.skip(
+        true,
+        'Demo login requires DEMO_MODE=true and a running Supabase instance'
+      );
+    }
 
     // 1. Super Admin Dashboard
     await page.goto('/dashboard');
