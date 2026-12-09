@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { buildDeterministicExplainFallback } from '@/lib/ai/explainFallback';
 import { buildTransferProposalMetrics } from '@/lib/engine/transferMetrics';
 
 describe('buildTransferProposalMetrics (no sentinels)', () => {
@@ -49,5 +50,58 @@ describe('buildTransferProposalMetrics (no sentinels)', () => {
     expect(m.recipientDailyBurnRate).toBeNull();
     expect(m.donorHfrCode).toBeNull();
     expect(m.recipientHfrCode).toBeNull();
+  });
+
+  it('builds null-aware explainFallback briefs for full-data and missing-data cases without sentinels', () => {
+    const full = buildDeterministicExplainFallback({
+      proposal: {
+        donorFacilityName: 'Jaipur DH',
+        donorHfrCode: 'HFR-01',
+        recipientFacilityName: 'Sanganer PHC',
+        recipientHfrCode: 'HFR-02',
+        medicineName: 'Amoxicillin 500mg',
+        batchNumber: 'B-101',
+        batchExpiryDate: '2026-12-30',
+        daysUntilExpiry: 21,
+        isExpiringBatch: true,
+        quantity: 50,
+        unitCostInr: 12,
+        rupeesSaved: 600,
+        distanceKm: 8.9,
+        stockoutDaysPrevented: 10,
+        donorDaysRemainingAfter: 25,
+        recipientDaysAfter: 14,
+      },
+      recipientDaysBefore: 4,
+      recipientDailyBurnRate: 5,
+    });
+    expect(full.whyThisDonor).toContain('8.9 km away');
+    expect(full.whyThisDonor).toContain('retains 25 days');
+    expect(full.formalTransferOrderText).toContain('+10 days');
+
+    const missing = buildDeterministicExplainFallback({
+      proposal: {
+        donorFacilityName: 'Jaipur DH',
+        donorHfrCode: null,
+        recipientFacilityName: 'Sanganer PHC',
+        recipientHfrCode: null,
+        medicineName: 'Amoxicillin 500mg',
+        batchNumber: 'B-101',
+        batchExpiryDate: '2026-12-30',
+        daysUntilExpiry: 45,
+        isExpiringBatch: false,
+        quantity: 50,
+        unitCostInr: 12,
+        rupeesSaved: 600,
+        distanceKm: null,
+        stockoutDaysPrevented: null,
+        donorDaysRemainingAfter: null,
+        recipientDaysAfter: null,
+      },
+    });
+    expect(missing.rootCause).toContain('no recent consumption recorded');
+    expect(missing.whyThisDonor).toContain('distance unavailable');
+    expect(missing.whyThisDonor).toContain('no recent donor consumption recorded');
+    expect(missing.formalTransferOrderText).toContain('no recent recipient consumption recorded');
   });
 });

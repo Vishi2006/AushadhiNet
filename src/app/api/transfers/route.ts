@@ -232,62 +232,28 @@ export async function POST(request: Request) {
       recipientHfrCode: recipientFac.hfr_code,
     });
 
-    const donorLabel = metrics.donorHfrCode
-      ? `${donorFac.name ?? 'Donor Facility'} (${metrics.donorHfrCode})`
-      : donorFac.name ?? 'Donor Facility';
-    const recipientLabel = metrics.recipientHfrCode
-      ? `${recipientFac.name ?? 'Recipient Facility'} (${metrics.recipientHfrCode})`
-      : recipientFac.name ?? 'Recipient Facility';
-    const distClause =
-      metrics.distanceKm !== null
-        ? `${metrics.distanceKm} km away`
-        : 'distance unavailable';
-    const donorDaysClause =
-      metrics.donorDaysRemainingAfter !== null
-        ? `retains ${metrics.donorDaysRemainingAfter} days of stock after releasing ${input.quantity} units`
-        : `releases ${input.quantity} units (no recent donor consumption recorded)`;
-    const recipientImpactClause =
-      metrics.stockoutDaysPrevented !== null && metrics.recipientDaysAfter !== null
-        ? `Extends recipient coverage by +${metrics.stockoutDaysPrevented} days (to ${metrics.recipientDaysAfter} days total).`
-        : `Transfers ${input.quantity} units (no recent recipient consumption recorded).`;
-
-    const serverAiBrief: AIBrief =
-      metrics.distanceKm !== null &&
-      metrics.donorDaysRemainingAfter !== null &&
-      metrics.recipientDaysAfter !== null &&
-      metrics.stockoutDaysPrevented !== null &&
-      metrics.donorHfrCode !== null &&
-      metrics.recipientHfrCode !== null
-        ? buildDeterministicExplainFallback({
-            proposal: {
-              donorFacilityName: donorFac.name ?? 'Donor Facility',
-              donorHfrCode: metrics.donorHfrCode,
-              recipientFacilityName: recipientFac.name ?? 'Recipient Facility',
-              recipientHfrCode: metrics.recipientHfrCode,
-              medicineName: medicine.name ?? 'Essential Medicine',
-              batchNumber: batch.batch_number ?? batch.id,
-              batchExpiryDate: batch.expiry_date,
-              daysUntilExpiry,
-              isExpiringBatch: daysUntilExpiry <= 30,
-              quantity: input.quantity,
-              unitCostInr: Number(medicine.unit_cost_inr),
-              rupeesSaved: serverRupeesSaved,
-              distanceKm: metrics.distanceKm,
-              stockoutDaysPrevented: metrics.stockoutDaysPrevented,
-              donorDaysRemainingAfter: metrics.donorDaysRemainingAfter,
-              recipientDaysAfter: metrics.recipientDaysAfter,
-            },
-            recipientDaysBefore: metrics.recipientDaysBefore ?? undefined,
-            recipientDailyBurnRate: metrics.recipientDailyBurnRate ?? undefined,
-          })
-        : {
-            rootCause: `${recipientLabel} requires ${medicine.name ?? 'Essential Medicine'} (${metrics.recipientDailyBurnRate !== null ? `burn rate ${metrics.recipientDailyBurnRate} units/day` : 'no recent consumption recorded'}).`,
-            whyThisDonor: `${donorLabel} (${distClause}) ${donorDaysClause} from batch ${batch.batch_number ?? batch.id} (exp. ${batch.expiry_date}).`,
-            riskIfDelayed: `Delaying this transfer risks an imminent stockout at ${recipientFac.name ?? 'Recipient Facility'} and potential wastage of ₹${Math.round(serverRupeesSaved).toLocaleString('en-IN')}.`,
-            formalTransferOrderText: `GOVERNMENT OF RAJASTHAN — DISTRICT HEALTH SUPPLY ORDER\nOrder Ref: TRF-${batch.batch_number ?? batch.id}\nFrom: ${donorLabel}\nTo: ${recipientLabel}\nItem: ${medicine.name ?? 'Essential Medicine'} | Batch: ${batch.batch_number ?? batch.id} (Exp: ${batch.expiry_date})\nQuantity: ${input.quantity} units | Est. Value Preserved: ₹${Math.round(serverRupeesSaved).toLocaleString('en-IN')}\nImpact: ${recipientImpactClause}`,
-            source: 'fallback',
-            generatedBy: 'fallback',
-          };
+    const serverAiBrief: AIBrief = buildDeterministicExplainFallback({
+      proposal: {
+        donorFacilityName: donorFac.name ?? 'Donor Facility',
+        donorHfrCode: metrics.donorHfrCode,
+        recipientFacilityName: recipientFac.name ?? 'Recipient Facility',
+        recipientHfrCode: metrics.recipientHfrCode,
+        medicineName: medicine.name ?? 'Essential Medicine',
+        batchNumber: batch.batch_number ?? batch.id,
+        batchExpiryDate: batch.expiry_date,
+        daysUntilExpiry,
+        isExpiringBatch: daysUntilExpiry <= 30,
+        quantity: input.quantity,
+        unitCostInr: Number(medicine.unit_cost_inr),
+        rupeesSaved: serverRupeesSaved,
+        distanceKm: metrics.distanceKm,
+        stockoutDaysPrevented: metrics.stockoutDaysPrevented,
+        donorDaysRemainingAfter: metrics.donorDaysRemainingAfter,
+        recipientDaysAfter: metrics.recipientDaysAfter,
+      },
+      recipientDaysBefore: metrics.recipientDaysBefore ?? undefined,
+      recipientDailyBurnRate: metrics.recipientDailyBurnRate ?? undefined,
+    });
 
     const { data: order, error } = await admin
       .from('transfer_orders')

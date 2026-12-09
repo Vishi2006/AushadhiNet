@@ -109,15 +109,15 @@ AushadhiNet separates **deterministic quantitative computation** from **optional
 
 See [docs/SECURITY.md](docs/SECURITY.md) and [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for full details.
 
-- **Database & Signup Privilege-Escalation Prevention**: `POST /api/auth/signup` rejects client-supplied roles via `.strict()` Zod and assigns `pharmacist` with `facility_id: null`. `005_prevent_role_escalation.sql` and `006_harden_auth_and_rpc.sql` enforce lowest-privilege defaults via `auth.users` and `profiles` triggers, revoke `UPDATE` on `(role, roles, facility_id)`, restrict `profiles`/`audit_logs` `SELECT` policies, and lock down `SECURITY DEFINER` RPCs to `service_role` only.
-- **Email Confirmation & Demo Isolation**: Production signups require email confirmation (`NODE_ENV !== 'development'`). Demo login has no hardcoded passwords or service-role keys in client bundles, flags demo users with `app_metadata.is_demo`, and blocks demo sessions from destructive endpoints (`/api/seed`, `PATCH /api/admin/users`).
-- **API Hardening & CSP**: Central `requirePermission()`, `.strict()` Zod schemas, 64 KB / 2 MB body-size caps, PII-free structured error logging (`src/lib/log.ts`), per-request nonce CSP (no `'unsafe-inline'`/`'unsafe-eval'` in production `script-src`), `Strict-Transport-Security`, `Permissions-Policy`, prompt sanitization, and bounded rate limiting on `/api/ai/*` and `/api/auth/*` (deriving IP from `x-vercel-forwarded-for` / `request.ip` / `x-real-ip`).
+- **Database & Signup Privilege-Escalation Prevention**: `POST /api/auth/signup` rejects client-supplied roles via `.strict()` Zod and assigns `pharmacist` with `facility_id: null`. `005_prevent_role_escalation.sql`, `006_harden_auth_and_rpc.sql`, and `007_lock_direct_writes.sql` enforce lowest-privilege defaults via `auth.users` and `profiles` triggers, restrict `profiles` `UPDATE` to `grant update (full_name) on public.profiles to authenticated`, revoke direct client table writes (`anon`, `authenticated`), restrict `profiles`/`audit_logs` `SELECT` policies, and lock down `SECURITY DEFINER` RPCs to `service_role` only.
+- **Email Confirmation & Demo Isolation**: Production signups require email confirmation (`NODE_ENV !== 'development'`). Demo login has no hardcoded passwords or service-role keys in client bundles, flags demo users with `app_metadata.is_demo`, and blocks demo sessions from `/api/seed`, `PATCH /api/admin/users`, and `POST /api/medicines`.
+- **API Hardening & CSP**: Central `requirePermission()`, `.strict()` Zod schemas, 64 KB / 2 MB body-size caps, PII-free structured error logging (`src/lib/log.ts`), per-request nonce CSP (no `'unsafe-inline'`/`'unsafe-eval'` in production `script-src` or `style-src`), `Strict-Transport-Security`, `Permissions-Policy`, prompt sanitization, and bounded rate limiting on `/api/ai/*` and `/api/auth/*` (deriving IP from `x-vercel-forwarded-for`, honoring `x-real-ip`/`x-forwarded-for` only when `TRUSTED_PROXY=true`).
 
 ---
 
 ## Limitations
 
-- **Demo Mode**: `DEMO_MODE` must remain off (`false` or unset) in production; in dedicated disposable demo environments (`DEMO_MODE=true`), a persistent `Demo session` banner is shown, destructive admin endpoints (`/api/seed`, `/api/admin/users`) remain blocked, and demo data is reset via nightly reseed.
+- **Demo Mode**: `DEMO_MODE` must remain off (`false` or unset) in production; in dedicated disposable demo environments (`DEMO_MODE=true`), a persistent `Demo session` banner is shown and destructive admin endpoints (`/api/seed`, `PATCH /api/admin/users`, `POST /api/medicines`) remain blocked.
 - **Rate Limiter Default**: When `UPSTASH_REDIS_REST_URL` / `UPSTASH_REDIS_REST_TOKEN` are unset, the rate limiter falls back to a bounded in-memory token bucket per server instance.
 - **Distance Estimation**: Straight-line Haversine distance does not account for road network conditions or mountain/rural terrain travel times.
 - **Single-District Seed**: Built-in seed data models an illustrative Jaipur district network for demonstration.
@@ -146,10 +146,12 @@ src/
     ├── seed/               # Server-only Jaipur network seeder
     ├── supabase/           # SSR, browser, and server-only admin Supabase clients
     └── log.ts              # PII-free structured server error logger
-    proxy.ts                # Next.js 16 proxy with per-request nonce CSP & auth redirects
+├── proxy.ts                # Next.js 16 proxy with per-request nonce CSP & auth redirects
 supabase/
 ├── migrations/             # 001_initial_schema.sql through 007_lock_direct_writes.sql
 └── tests/                  # 01_security_and_concurrency.sql, 02_direct_writes.sql pgTAP suites
+tests/
+└── e2e/                    # Playwright WCAG AA & keyboard navigation tests
 ├── tests/                  # pgTAP database security & dblink concurrency tests
 └── schema.sql              # Consolidated idempotent schema
 tests/e2e/                  # Playwright + @axe-core/playwright WCAG AA & keyboard navigation tests
