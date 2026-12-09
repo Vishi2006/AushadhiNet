@@ -90,10 +90,10 @@ export function CsvIngestionCard({ onSuccess }: CsvIngestionCardProps) {
   }
 
   return (
-    <Card className="p-4 space-y-3">
+    <Card className="w-full p-4 space-y-3">
       <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
         <div className="flex items-center gap-2">
-          <Upload className="h-4 w-4 text-teal-700" aria-hidden="true" />
+          <Upload className="h-4 w-4 shrink-0 text-teal-700" aria-hidden="true" />
           <h3 className="text-sm font-semibold text-slate-900">
             CSV Bulk Data Ingestion
           </h3>
@@ -102,6 +102,7 @@ export function CsvIngestionCard({ onSuccess }: CsvIngestionCardProps) {
           type="button"
           variant="outline"
           size="sm"
+          className="shrink-0 whitespace-nowrap"
           onClick={handleDownloadSample}
         >
           <Download className="h-3.5 w-3.5" aria-hidden="true" />
@@ -109,8 +110,8 @@ export function CsvIngestionCard({ onSuccess }: CsvIngestionCardProps) {
         </Button>
       </div>
 
-      <form onSubmit={handleUpload} className="grid grid-cols-1 gap-3 sm:grid-cols-3 items-end">
-        <div>
+      <form onSubmit={handleUpload} className="grid grid-cols-1 gap-3 md:grid-cols-3 items-end">
+        <div className="min-w-0">
           <label
             htmlFor={kindId}
             className="block text-[11px] font-medium text-slate-700 mb-1"
@@ -128,7 +129,7 @@ export function CsvIngestionCard({ onSuccess }: CsvIngestionCardProps) {
           </select>
         </div>
 
-        <div>
+        <div className="min-w-0">
           <label
             htmlFor={fileId}
             className="block text-[11px] font-medium text-slate-700 mb-1"

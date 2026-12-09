@@ -36,7 +36,7 @@ export async function POST(request: Request) {
       await admin.auth.admin.createUser({
         email,
         password,
-        email_confirm: isDev,
+        email_confirm: true,
         user_metadata: {
           full_name: fullName,
         },
