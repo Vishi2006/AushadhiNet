@@ -193,6 +193,23 @@ export function checkRateLimit(params: {
   return null;
 }
 
+const DEMO_WRITE_RATE_LIMIT: RateLimitConfig = {
+  maxTokens: 30,
+  refillIntervalMs: 60_000,
+};
+
+export function checkDemoWriteRateLimit(
+  userId: string,
+  scope = 'demo_write'
+): NextResponse | null {
+  return checkRateLimit({
+    scope,
+    ip: 'unknown',
+    userId,
+    config: DEMO_WRITE_RATE_LIMIT,
+  });
+}
+
 export function getRateLimitBucketCount(): number {
   return buckets.size;
 }

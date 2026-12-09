@@ -135,24 +135,22 @@ src/
 ├── components/
 │   ├── dashboard/          # Modular role-scoped UI tabs, CSV upload card, lazy-loaded Recharts & React Flow views
 │   └── ui/                 # Accessible UI primitives (Button, Card, StatusBadge)
-└── lib/
-    ├── ai/                 # OpenRouter client, prompt sanitizer, server-grounded output validator
-    ├── api/                # Trusted-IP parser, body-size limits, structured error handler, bounded/Upstash rate limiter
-    ├── auth/               # RBAC permissions, facility scoping, requirePermission() with demo-session guard
-    ├── dashboard/          # Cached server-side scoped dashboard loader shared across routes
-    ├── engine/             # Pure deterministic engines (config, forecast, mlForecast, expiry, redistribution, procurement, transfers)
-    ├── ingestion/          # CSV parser and Zod row-level validator
-    ├── notify/             # Alert channel abstraction & webhook implementation
-    ├── seed/               # Server-only Jaipur network seeder
-    ├── supabase/           # SSR, browser, and server-only admin Supabase clients
-    └── log.ts              # PII-free structured server error logger
-├── proxy.ts                # Next.js 16 proxy with per-request nonce CSP & auth redirects
+├── lib/
+│   ├── ai/                 # OpenRouter client, prompt sanitizer, server-grounded output validator, null-aware fallback
+│   ├── api/                # Trusted-IP parser, body-size limits, structured error handler, bounded/Upstash rate limiter
+│   ├── auth/               # RBAC permissions, facility scoping, requirePermission() with demo-session guard
+│   ├── dashboard/          # Cached server-side scoped dashboard loader shared across routes
+│   ├── engine/             # Pure deterministic engines (config, forecast, mlForecast, expiry, redistribution, transferMetrics, procurement, transfers)
+│   ├── ingestion/          # CSV parser and Zod row-level validator
+│   ├── notify/             # Alert channel abstraction & webhook implementation
+│   ├── seed/               # Server-only Jaipur network seeder
+│   ├── supabase/           # SSR, browser, and server-only admin Supabase clients
+│   └── log.ts              # PII-free structured server error logger
+└── proxy.ts                # Next.js 16 proxy with per-request nonce CSP & auth redirects
 supabase/
 ├── migrations/             # 001_initial_schema.sql through 007_lock_direct_writes.sql
-└── tests/                  # 01_security_and_concurrency.sql, 02_direct_writes.sql pgTAP suites
-tests/
-└── e2e/                    # Playwright WCAG AA & keyboard navigation tests
-├── tests/                  # pgTAP database security & dblink concurrency tests
+├── tests/                  # 01_security_and_concurrency.sql, 02_direct_writes.sql pgTAP suites
 └── schema.sql              # Consolidated idempotent schema
-tests/e2e/                  # Playwright + @axe-core/playwright WCAG AA & keyboard navigation tests
+tests/
+└── e2e/                    # Playwright + @axe-core/playwright WCAG AA & keyboard navigation tests
 ```

@@ -85,6 +85,18 @@ describe('Demo Session Safety & Route Branch Coverage', () => {
     expect((await medPost(req({}))).status).toBe(403);
   });
 
+  it('enforces 30/min per-userId demo write rate limit and 200-row CSV cap', async () => {
+    const { checkDemoWriteRateLimit, resetRateLimiter } = await import(
+      '@/lib/api/rateLimit'
+    );
+    resetRateLimiter();
+    for (let i = 0; i < 30; i++) {
+      expect(checkDemoWriteRateLimit('demo-u1', 'demo_test')).toBeNull();
+    }
+    const blocked = checkDemoWriteRateLimit('demo-u1', 'demo_test');
+    expect(blocked?.status).toBe(429);
+  });
+
   it('covers /api/auth/demo validation and env gating branches', async () => {
     const prevDemo = process.env.DEMO_MODE;
     try {

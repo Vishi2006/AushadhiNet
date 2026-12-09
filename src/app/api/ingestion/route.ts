@@ -6,6 +6,7 @@ import {
   handleApiError,
   parseJsonBody,
 } from '@/lib/api/http';
+import { checkDemoWriteRateLimit } from '@/lib/api/rateLimit';
 import { requirePermission } from '@/lib/auth/serverAuth';
 import {
   parseIngestionCsv,
@@ -38,6 +39,10 @@ export async function POST(request: Request) {
 
   try {
     const { ctx } = auth;
+    if (ctx.isDemo) {
+      const limited = checkDemoWriteRateLimit(ctx.userId, 'demo_ingestion');
+      if (limited) return limited;
+    }
     const { kind, csv } = parsed.data;
     const admin = createAdminClient();
 
@@ -54,6 +59,12 @@ export async function POST(request: Request) {
     );
 
     const csvResult = parseIngestionCsv(kind, csv);
+    if (ctx.isDemo && csvResult.rows.length > 200) {
+      return NextResponse.json(
+        { error: 'Demo CSV uploads are capped at 200 rows per request' },
+        { status: 400 }
+      );
+    }
     const errors: CsvRowError[] = [...csvResult.errors];
     let insertedCount = 0;
 
