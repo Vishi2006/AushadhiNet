@@ -334,7 +334,11 @@ export function InventoryBatchesTab({
         </div>
       </Card>
 
-      {canManageInventory && <CsvIngestionCard onSuccess={onRefresh} />}
+      {canManageInventory && (
+        <div className="lg:col-span-12">
+          <CsvIngestionCard onSuccess={onRefresh} />
+        </div>
+      )}
     </div>
   );
 }
