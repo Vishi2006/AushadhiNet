@@ -96,18 +96,10 @@ export default function LoginPage() {
         });
         const data = (await res.json()) as {
           ok?: boolean;
-          requiresEmailConfirmation?: boolean;
           error?: string;
         };
         if (!res.ok || !data.ok) {
           setError(data.error ?? 'Failed to create account');
-          return;
-        }
-        if (data.requiresEmailConfirmation) {
-          setNotice(
-            'Account created as Pharmacist (pending facility assignment). Please confirm your email before signing in.'
-          );
-          setMode('login');
           return;
         }
         const { error: signInErr } = await supabase.auth.signInWithPassword({
