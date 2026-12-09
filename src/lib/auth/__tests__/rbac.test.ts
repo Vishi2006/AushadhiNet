@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import test from 'node:test';
+import { test } from 'vitest';
 import { getPermissions, scopeDashboardDataForUser } from '../rbac';
 import type {
   ConsumptionLog,

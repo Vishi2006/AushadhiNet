@@ -79,8 +79,9 @@ export function OnboardFacilityModal({
           </div>
           <button
             type="button"
+            aria-label="Close facility onboarding modal"
             onClick={onClose}
-            className="rounded p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-700 cursor-pointer"
+            className="rounded p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-700 cursor-pointer focus-visible:outline-2 focus-visible:outline-teal-700"
           >
             <X className="h-4 w-4" />
           </button>

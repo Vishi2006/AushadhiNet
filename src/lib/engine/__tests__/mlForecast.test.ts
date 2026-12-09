@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import test from 'node:test';
+import { test } from 'vitest';
 import { predictDemandSeries } from '../mlForecast';
 import type { ConsumptionLog } from '../types';
 

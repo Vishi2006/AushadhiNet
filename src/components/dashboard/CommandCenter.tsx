@@ -318,6 +318,7 @@ export function CommandCenter({ initialPayload }: CommandCenterProps) {
               size="sm"
               variant="ghost"
               className="lg:hidden"
+              aria-label="Sign out"
               onClick={handleLogout}
             >
               <LogOut className="h-3.5 w-3.5" />
@@ -327,7 +328,11 @@ export function CommandCenter({ initialPayload }: CommandCenterProps) {
 
         <main className="flex-1 p-4 sm:p-6 space-y-5 max-w-7xl w-full mx-auto">
           {/* Personalized KPI Strip */}
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
+          <section
+            aria-label="Key Performance Indicators"
+            aria-live="polite"
+            className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4"
+          >
             <Card className="p-4">
               <div className="flex items-center justify-between">
                 <p className="text-xs font-medium text-slate-500">
@@ -409,7 +414,7 @@ export function CommandCenter({ initialPayload }: CommandCenterProps) {
                 <StatusBadge variant="healthy">Preserved</StatusBadge>
               </div>
             </Card>
-          </div>
+          </section>
 
           {/* Section Views */}
           {activeSection === 'overview' && (
