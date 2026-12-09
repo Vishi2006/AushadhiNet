@@ -132,7 +132,7 @@ declare
   v_med uuid := '30000000-0000-4000-8000-000000000002';
   v_batch uuid := '40000000-0000-4000-8000-000000000002';
   v_admin uuid := '10000000-0000-4000-8000-000000000001';
-  v_connstr text := 'dbname=' || current_database() || ' user=postgres password=postgres';
+  v_connstr text := 'host=127.0.0.1 port=5432 dbname=' || current_database() || ' user=postgres password=postgres';
   v_err_count int := 0;
 begin
   -- Seed committed rows in autonomous dblink so two parallel sessions can see them
@@ -192,7 +192,7 @@ select is(
 -- Clean up autonomous dblink rows so tests remain idempotent
 do $$
 declare
-  v_connstr text := 'dbname=' || current_database() || ' user=postgres password=postgres';
+  v_connstr text := 'host=127.0.0.1 port=5432 dbname=' || current_database() || ' user=postgres password=postgres';
 begin
   perform dblink_exec(v_connstr, 'delete from public.transfer_orders where id = ''50000000-0000-4000-8000-000000000002''');
   perform dblink_exec(v_connstr, 'delete from public.inventory_batches where facility_id in (''20000000-0000-4000-8000-000000000003'', ''20000000-0000-4000-8000-000000000004'')');
