@@ -149,7 +149,8 @@ export interface AIBrief {
   whyThisDonor: string;
   riskIfDelayed: string;
   formalTransferOrderText: string;
-  generatedBy?: 'openrouter' | 'deterministic-fallback';
+  source?: 'verified' | 'fallback';
+  generatedBy?: 'openrouter' | 'deterministic-fallback' | 'fallback';
 }
 
 export interface SimulationOverrides {

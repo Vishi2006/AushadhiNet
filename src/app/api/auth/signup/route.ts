@@ -1,49 +1,50 @@
 import { NextResponse } from 'next/server';
 import { z } from 'zod';
+import { handleApiError, getClientIp, parseJsonBody } from '@/lib/api/http';
+import { AUTH_RATE_LIMIT, checkRateLimit } from '@/lib/api/rateLimit';
 import { createAdminClient } from '@/lib/supabase/admin';
 import { createClient } from '@/lib/supabase/server';
 
-const signupSchema = z.object({
-  email: z.string().email(),
-  password: z.string().min(6),
-  fullName: z.string().min(2),
-  role: z.enum([
-    'pharmacist',
-    'hospital_admin',
-    'procurement_officer',
-    'network_coordinator',
-  ]),
-});
+const signupSchema = z
+  .object({
+    email: z.string().email().max(254),
+    password: z.string().min(8).max(128),
+    fullName: z.string().trim().min(2).max(120),
+  })
+  .strict();
 
 export async function POST(request: Request) {
-  try {
-    const body = await request.json();
-    const parsed = signupSchema.safeParse(body);
-    if (!parsed.success) {
-      return NextResponse.json(
-        { error: 'Invalid signup details', details: parsed.error.flatten() },
-        { status: 400 }
-      );
-    }
+  const rateLimited = checkRateLimit({
+    scope: 'auth:signup',
+    ip: getClientIp(request),
+    config: AUTH_RATE_LIMIT,
+  });
+  if (rateLimited) return rateLimited;
 
-    const { email, password, fullName, role } = parsed.data;
+  const parsed = await parseJsonBody(request, signupSchema);
+  if (!parsed.ok) return parsed.response;
+
+  try {
+    const { email, password, fullName } = parsed.data;
+    const isDev = process.env.NODE_ENV === 'development';
     const admin = createAdminClient();
+
+    // Always assign the lowest-privilege role and unassigned facility on self-signup.
+    const lowestRole = 'pharmacist' as const;
 
     const { data: created, error: createErr } =
       await admin.auth.admin.createUser({
         email,
         password,
-        email_confirm: true,
+        email_confirm: isDev,
         user_metadata: {
           full_name: fullName,
-          role,
-          roles: [role],
         },
       });
 
     if (createErr || !created.user) {
       return NextResponse.json(
-        { error: createErr?.message ?? 'Failed to create account' },
+        { error: 'Unable to create account with the provided details' },
         { status: 400 }
       );
     }
@@ -53,24 +54,27 @@ export async function POST(request: Request) {
         id: created.user.id,
         email,
         full_name: fullName,
-        role,
-        roles: [role],
+        role: lowestRole,
+        roles: [lowestRole],
         facility_id: null,
       },
       { onConflict: 'id' }
     );
 
     if (profErr) {
-      await admin.from('profiles').upsert(
-        {
-          id: created.user.id,
-          email,
-          full_name: fullName,
-          role: 'pharmacist',
-          facility_id: null,
-        },
-        { onConflict: 'id' }
+      return NextResponse.json(
+        { error: 'Unable to initialize user profile' },
+        { status: 500 }
       );
+    }
+
+    if (!isDev) {
+      return NextResponse.json({
+        ok: true,
+        requiresEmailConfirmation: true,
+        role: lowestRole,
+        facility_id: null,
+      });
     }
 
     const supabase = await createClient();
@@ -80,12 +84,19 @@ export async function POST(request: Request) {
     });
 
     if (signInErr) {
-      return NextResponse.json({ error: signInErr.message }, { status: 401 });
+      return NextResponse.json(
+        { error: 'Account created, please sign in' },
+        { status: 401 }
+      );
     }
 
-    return NextResponse.json({ ok: true });
+    return NextResponse.json({
+      ok: true,
+      requiresEmailConfirmation: false,
+      role: lowestRole,
+      facility_id: null,
+    });
   } catch (err) {
-    const message = err instanceof Error ? err.message : 'Signup failed';
-    return NextResponse.json({ error: message }, { status: 500 });
+    return handleApiError(err, 'Signup failed');
   }
 }

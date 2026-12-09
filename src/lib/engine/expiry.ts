@@ -1,3 +1,4 @@
+import { ENGINE_CONFIG } from './config';
 import type {
   ExpiryRiskItem,
   Facility,
@@ -6,23 +7,22 @@ import type {
   Medicine,
 } from './types';
 
-const MS_PER_DAY = 1000 * 60 * 60 * 24;
-
+/** Computes whole UTC calendar days between `fromDate` and an ISO date string. */
 export function diffDays(fromDate: Date, toIsoDate: string): number {
   const fromUtc = Date.UTC(
     fromDate.getUTCFullYear(),
     fromDate.getUTCMonth(),
     fromDate.getUTCDate()
   );
-  const [y, m, d] = toIsoDate.split('-').map(Number);
-  const toUtc = Date.UTC(y, (m ?? 1) - 1, d ?? 1);
-  return Math.round((toUtc - fromUtc) / MS_PER_DAY);
+  const parts = toIsoDate.split('-').map(Number);
+  const y = parts[0] ?? 1970;
+  const m = parts[1] ?? 1;
+  const d = parts[2] ?? 1;
+  const toUtc = Date.UTC(y, m - 1, d);
+  return Math.round((toUtc - fromUtc) / ENGINE_CONFIG.MS_PER_DAY);
 }
 
-/**
- * Batch-level FEFO expiry scanner.
- * Flags any batch where daysUntilExpiry < (batch.quantity / dailyBurnRate) as WASTAGE_RISK.
- */
+/** Scans batches in FEFO order and flags units at risk of expiring before consumption. */
 export function scanExpiryRisks(params: {
   facilities: Facility[];
   medicines: Medicine[];
@@ -45,7 +45,6 @@ export function scanExpiryRisks(params: {
   );
 
   const items: ExpiryRiskItem[] = [];
-
   const sortedBatches = [...batches]
     .filter((b) => b.quantity > 0)
     .sort((a, b) => a.expiry_date.localeCompare(b.expiry_date));
@@ -53,20 +52,21 @@ export function scanExpiryRisks(params: {
   for (const batch of sortedBatches) {
     const facility = facilityMap.get(batch.facility_id);
     const medicine = medicineMap.get(batch.medicine_id);
-    const forecast = forecastMap.get(`${batch.facility_id}::${batch.medicine_id}`);
-
     if (!facility || !medicine) continue;
 
+    const forecast = forecastMap.get(`${batch.facility_id}::${batch.medicine_id}`);
     const daysUntilExpiry = diffDays(referenceDate, batch.expiry_date);
     const dailyBurnRate = forecast?.dailyBurnRate ?? 0;
     const daysToConsumeBatch =
-      dailyBurnRate > 0 ? Number((batch.quantity / dailyBurnRate).toFixed(1)) : 999;
+      dailyBurnRate > 0
+        ? Number((batch.quantity / dailyBurnRate).toFixed(1))
+        : ENGINE_CONFIG.ZERO_BURN_DAYS_SENTINEL;
 
     const isWastageRisk =
       daysUntilExpiry <= 0 ||
       (dailyBurnRate > 0
         ? daysUntilExpiry < batch.quantity / dailyBurnRate
-        : daysUntilExpiry <= 90);
+        : daysUntilExpiry <= ENGINE_CONFIG.EXPIRY_ZERO_BURN_WINDOW_DAYS);
 
     const consumableUnits =
       daysUntilExpiry > 0 && dailyBurnRate > 0

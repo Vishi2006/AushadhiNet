@@ -6,10 +6,7 @@ import type {
   TransferProposal,
 } from './types';
 
-/**
- * Computes Purchase Order drafts for network-wide net deficits remaining AFTER redistribution:
- * OrderQty = (DailyBurnRate * LeadTime + SafetyStock14Days) - (CurrentStock + IncomingTransfers)
- */
+/** Generates Purchase Order drafts for net facility deficits remaining after redistribution. */
 export function generateProcurementDrafts(params: {
   medicines: Medicine[];
   forecasts: FacilityMedicineForecast[];
@@ -47,8 +44,9 @@ export function generateProcurementDrafts(params: {
         incomingByFacilityMed.get(`${f.facilityId}::${medicine.id}`) ?? 0;
 
       const requiredTarget = f.dailyBurnRate * leadTimeDays + f.safetyStock14Days;
-      const netFacilityDeficit = Math.ceil(
-        requiredTarget - (f.currentStock + incoming)
+      const netFacilityDeficit = Math.max(
+        0,
+        Math.ceil(requiredTarget - (f.currentStock + incoming))
       );
 
       totalDailyBurnRate += f.dailyBurnRate;

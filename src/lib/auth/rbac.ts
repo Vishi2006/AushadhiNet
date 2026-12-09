@@ -79,7 +79,7 @@ export function getPermissions(profile: Pick<Profile, 'role' | 'roles' | 'facili
 
   return {
     roles,
-    primaryRole: roles[0],
+    primaryRole: roles[0] ?? 'pharmacist',
     isSuperAdmin,
     isNetworkWide,
     isFacilityScoped,

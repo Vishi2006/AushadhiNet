@@ -11,13 +11,16 @@ import type {
   SimulationOverrides,
 } from './types';
 
+export * from './config';
 export * from './types';
 export * from './forecast';
 export * from './expiry';
 export * from './redistribution';
 export * from './procurement';
 export * from './mlForecast';
+export * from './transfers';
 
+/** Runs the full deterministic supply intelligence pipeline for a health facility network. */
 export function analyzeNetwork(params: {
   facilities: Facility[];
   medicines: Medicine[];

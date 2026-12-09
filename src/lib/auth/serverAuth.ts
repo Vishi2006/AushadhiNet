@@ -1,12 +1,15 @@
+import { NextResponse } from 'next/server';
 import { createClient } from '@/lib/supabase/server';
 import { getPermissions, type RolePermissions } from '@/lib/auth/rbac';
-import type { CanonicalRole, Profile, UserRole } from '@/lib/engine/types';
+import type { Profile } from '@/lib/engine/types';
 
 export interface AuthenticatedContext {
   userId: string;
   profile: Profile;
   permissions: RolePermissions;
 }
+
+export type PermissionKey = keyof Omit<RolePermissions, 'roles' | 'primaryRole'>;
 
 export async function getAuthenticatedContext(): Promise<AuthenticatedContext | null> {
   const supabase = await createClient();
@@ -18,16 +21,11 @@ export async function getAuthenticatedContext(): Promise<AuthenticatedContext | 
 
   const { data: profileRow } = await supabase
     .from('profiles')
-    .select('*')
+    .select('id, email, full_name, role, roles, facility_id')
     .eq('id', user.id)
     .single();
 
-  const fallbackRole =
-    (user.user_metadata?.role as UserRole | undefined) ?? 'pharmacist';
-  const fallbackRoles = Array.isArray(user.user_metadata?.roles)
-    ? (user.user_metadata.roles as CanonicalRole[])
-    : undefined;
-
+  // Never trust client-editable user_metadata for authorization roles.
   const profile: Profile = (profileRow as Profile | null) ?? {
     id: user.id,
     email: user.email ?? 'officer@jaipurhealth.in',
@@ -35,8 +33,8 @@ export async function getAuthenticatedContext(): Promise<AuthenticatedContext | 
       (user.user_metadata?.full_name as string | undefined) ??
       user.email ??
       'Healthcare Officer',
-    role: fallbackRole,
-    roles: fallbackRoles,
+    role: 'pharmacist',
+    roles: ['pharmacist'],
     facility_id: null,
   };
 
@@ -45,4 +43,39 @@ export async function getAuthenticatedContext(): Promise<AuthenticatedContext | 
     profile,
     permissions: getPermissions(profile),
   };
+}
+
+export async function requirePermission(
+  permission?: PermissionKey | ((permissions: RolePermissions) => boolean),
+  forbiddenMessage = 'Forbidden'
+): Promise<
+  | { ok: true; ctx: AuthenticatedContext }
+  | { ok: false; response: NextResponse }
+> {
+  const ctx = await getAuthenticatedContext();
+  if (!ctx) {
+    return {
+      ok: false,
+      response: NextResponse.json({ error: 'Unauthorized' }, { status: 401 }),
+    };
+  }
+
+  if (permission) {
+    const allowed =
+      typeof permission === 'function'
+        ? permission(ctx.permissions)
+        : Boolean(ctx.permissions[permission]);
+
+    if (!allowed) {
+      return {
+        ok: false,
+        response: NextResponse.json(
+          { error: forbiddenMessage },
+          { status: 403 }
+        ),
+      };
+    }
+  }
+
+  return { ok: true, ctx };
 }

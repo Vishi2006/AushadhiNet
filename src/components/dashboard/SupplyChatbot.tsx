@@ -176,8 +176,14 @@ export function SupplyChatbot({
             >
               {m.text}
               {m.source && (
-                <span className="mt-1 block font-mono text-[10px] text-slate-400">
-                  source: {m.source}
+                <span className="mt-1.5 inline-block">
+                  <StatusBadge
+                    variant={m.source === 'verified' ? 'clinical' : 'neutral'}
+                  >
+                    {m.source === 'verified'
+                      ? 'AI-generated, verified against engine'
+                      : 'template fallback'}
+                  </StatusBadge>
                 </span>
               )}
             </div>

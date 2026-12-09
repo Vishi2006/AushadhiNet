@@ -1,3 +1,4 @@
+import { ENGINE_CONFIG } from './config';
 import { diffDays } from './expiry';
 import type {
   ExpiryRiskItem,
@@ -9,8 +10,7 @@ import type {
   TransferProposal,
 } from './types';
 
-const EARTH_RADIUS_KM = 6371;
-
+/** Computes estimated straight-line Haversine distance in kilometers between two coordinates. */
 export function haversineDistanceKm(
   lat1: number,
   lng1: number,
@@ -26,15 +26,10 @@ export function haversineDistanceKm(
     Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) * Math.sin(dLng / 2) ** 2;
 
   const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
-  return Number((EARTH_RADIUS_KM * c).toFixed(1));
+  return Number((ENGINE_CONFIG.EARTH_RADIUS_KM * c).toFixed(1));
 }
 
-/**
- * Weighted Min-Cost Redistribution Solver:
- * - Hard constraint 1: Never drop donor below 14 days of safety stock.
- * - Hard constraint 2: Prioritize expiring batches (FEFO) before fresh stock.
- * - Hard constraint 3: Enforce cold-chain compatibility & minimize Haversine distance.
- */
+/** Solves weighted min-cost cross-facility redistribution respecting 14-day donor floor, FEFO, and cold-chain. */
 export function solveRedistribution(params: {
   facilities: Facility[];
   medicines: Medicine[];
@@ -57,12 +52,13 @@ export function solveRedistribution(params: {
   const facilityMap = new Map(facilities.map((f) => [f.id, f]));
   const medicineMap = new Map(medicines.map((m) => [m.id, m]));
   const expiryMap = new Map(expiryRisks.map((e) => [e.batchId, e]));
-  const disabledColdChain = new Set(simulation?.disabledColdChainFacilityIds ?? []);
+  const disabledColdChain = new Set(
+    simulation?.disabledColdChainFacilityIds ?? []
+  );
 
   const hasValidColdChain = (facility: Facility): boolean =>
     facility.has_cold_chain && !disabledColdChain.has(facility.id);
 
-  // Track mutable remaining batch quantities and donor total stock during matching
   const batchRemaining = new Map<string, number>();
   for (const b of batches) {
     batchRemaining.set(b.id, b.quantity);
@@ -73,7 +69,6 @@ export function solveRedistribution(params: {
     facilityMedStock.set(`${f.facilityId}::${f.medicineId}`, f.currentStock);
   }
 
-  // Identify recipient deficits (CRITICAL first, then WARNING)
   const deficitForecasts = forecasts
     .filter((f) => f.riskStatus === 'CRITICAL' || f.riskStatus === 'WARNING')
     .sort((a, b) => {
@@ -90,18 +85,17 @@ export function solveRedistribution(params: {
     const medicine = medicineMap.get(recipientForecast.medicineId);
     if (!recipient || !medicine) continue;
 
-    // Cold-chain compatibility for recipient
     if (medicine.requires_cold_chain && !hasValidColdChain(recipient)) {
       continue;
     }
 
     const targetStock = Math.ceil(
-      recipientForecast.dailyBurnRate * (recipientForecast.leadTimeDays + 14)
+      recipientForecast.dailyBurnRate *
+        (recipientForecast.leadTimeDays + ENGINE_CONFIG.DONOR_SAFETY_FLOOR_DAYS)
     );
     let neededQty = Math.max(0, targetStock - recipientForecast.currentStock);
     if (neededQty <= 0) continue;
 
-    // Collect eligible donor batches for this medicine
     interface CandidateBatch {
       batch: InventoryBatch;
       donor: Facility;
@@ -123,9 +117,10 @@ export function solveRedistribution(params: {
       const donor = facilityMap.get(batch.facility_id);
       if (!donor) continue;
 
-      // Cold-chain compatibility for donor
       if (medicine.requires_cold_chain && !hasValidColdChain(donor)) {
-        rejectedReasons.add(`${donor.name} excluded: cold-chain storage unavailable`);
+        rejectedReasons.add(
+          `${donor.name} excluded: cold-chain storage unavailable`
+        );
         continue;
       }
 
@@ -136,22 +131,27 @@ export function solveRedistribution(params: {
 
       const currentDonorTotal =
         facilityMedStock.get(`${donor.id}::${medicine.id}`) ?? 0;
-      const donorSafetyFloor = donorForecast.safetyStock14Days;
-      const donorSurplus = currentDonorTotal - donorSafetyFloor;
+      const donorSurplus = currentDonorTotal - donorForecast.safetyStock14Days;
 
       if (donorSurplus <= 0) {
-        rejectedReasons.add(`${donor.name} excluded: 14-day donor safety reserve would be breached`);
+        rejectedReasons.add(
+          `${donor.name} excluded: ${ENGINE_CONFIG.DONOR_SAFETY_FLOOR_DAYS}-day donor safety reserve would be breached`
+        );
         continue;
       }
 
       const daysUntilExpiry = diffDays(referenceDate, batch.expiry_date);
       if (daysUntilExpiry <= 0) {
-        rejectedReasons.add(`${donor.name} batch ${batch.batch_number} excluded: expired`);
+        rejectedReasons.add(
+          `${donor.name} batch ${batch.batch_number} excluded: expired`
+        );
         continue;
       }
 
       const expiryInfo = expiryMap.get(batch.id);
-      const isExpiring = expiryInfo?.status === 'WASTAGE_RISK' || daysUntilExpiry <= 60;
+      const isExpiring =
+        expiryInfo?.status === 'WASTAGE_RISK' ||
+        daysUntilExpiry <= ENGINE_CONFIG.EXPIRY_PRIORITY_WINDOW_DAYS;
       const distanceKm = haversineDistanceKm(
         donor.lat,
         donor.lng,
@@ -159,7 +159,6 @@ export function solveRedistribution(params: {
         recipient.lng
       );
 
-      // Lower score is better: prioritize FEFO expiring batches, then shortest Haversine distance
       const score = (isExpiring ? -10000 : 0) + daysUntilExpiry * 2 + distanceKm;
 
       candidates.push({
@@ -173,7 +172,12 @@ export function solveRedistribution(params: {
       });
     }
 
-    candidates.sort((a, b) => a.score - b.score);
+    candidates.sort(
+      (a, b) =>
+        a.score - b.score ||
+        a.distanceKm - b.distanceKm ||
+        a.batch.id.localeCompare(b.batch.id)
+    );
 
     for (const candidate of candidates) {
       if (neededQty <= 0) break;
@@ -181,13 +185,18 @@ export function solveRedistribution(params: {
       const batchQtyLeft = batchRemaining.get(candidate.batch.id) ?? 0;
       const donorTotalLeft =
         facilityMedStock.get(`${candidate.donor.id}::${medicine.id}`) ?? 0;
-      const donorSafetyFloor = candidate.donorForecast.safetyStock14Days;
-      const donorAvailableSurplus = Math.max(0, donorTotalLeft - donorSafetyFloor);
+      const donorAvailableSurplus = Math.max(
+        0,
+        donorTotalLeft - candidate.donorForecast.safetyStock14Days
+      );
 
-      const transferQty = Math.min(neededQty, batchQtyLeft, donorAvailableSurplus);
+      const transferQty = Math.min(
+        neededQty,
+        batchQtyLeft,
+        donorAvailableSurplus
+      );
       if (transferQty <= 0) continue;
 
-      // Apply transfer in solver state
       batchRemaining.set(candidate.batch.id, batchQtyLeft - transferQty);
       facilityMedStock.set(
         `${candidate.donor.id}::${medicine.id}`,
@@ -219,14 +228,14 @@ export function solveRedistribution(params: {
                 candidate.donorForecast.dailyBurnRate
               ).toFixed(1)
             )
-          : 999;
+          : ENGINE_CONFIG.ZERO_BURN_DAYS_SENTINEL;
 
       const recipientDaysAfter =
         recipientForecast.dailyBurnRate > 0
           ? Number(
               (newRecipientTotal / recipientForecast.dailyBurnRate).toFixed(1)
             )
-          : 999;
+          : ENGINE_CONFIG.ZERO_BURN_DAYS_SENTINEL;
 
       proposals.push({
         id: `${candidate.batch.id}__${recipient.id}`,

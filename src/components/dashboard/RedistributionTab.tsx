@@ -350,9 +350,15 @@ export function RedistributionTab({
                         <FileText className="h-3.5 w-3.5" />
                         Clinical Decision Explanation
                       </span>
-                      <span className="font-mono text-[10px] text-slate-500">
-                        Source: {brief.generatedBy ?? 'openrouter'}
-                      </span>
+                      <StatusBadge
+                        variant={
+                          brief.source === 'verified' ? 'clinical' : 'neutral'
+                        }
+                      >
+                        {brief.source === 'verified'
+                          ? 'AI-generated, verified against engine'
+                          : 'template fallback'}
+                      </StatusBadge>
                     </div>
                     <div className="grid grid-cols-1 gap-2 md:grid-cols-3">
                       <div>

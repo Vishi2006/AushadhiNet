@@ -192,7 +192,7 @@ export function SimulatorAuditTab({
           </div>
           <StatusBadge variant="healthy">
             <ShieldCheck className="h-3.5 w-3.5" />
-            DPDP Act 2023 • Zero Patient PII • ABDM HFR Aligned
+            Zero Patient PII • Illustrative Facility Codes
           </StatusBadge>
         </div>
 

@@ -46,7 +46,7 @@ export function AdminDirectoryTab({
   const [savingMed, setSavingMed] = useState(false);
 
   const [users, setUsers] = useState<Profile[]>([]);
-  const [loadingUsers, setLoadingUsers] = useState(false);
+  const [loadingUsers, setLoadingUsers] = useState(canManageUsers);
   const [feedback, setFeedback] = useState<{
     type: 'success' | 'error';
     text: string;
@@ -54,13 +54,18 @@ export function AdminDirectoryTab({
 
   useEffect(() => {
     if (!canManageUsers) return;
-    setLoadingUsers(true);
+    let active = true;
     fetch('/api/admin/users')
       .then((r) => r.json())
       .then((data: { users?: Profile[] }) => {
-        if (data.users) setUsers(data.users);
+        if (active && data.users) setUsers(data.users);
       })
-      .finally(() => setLoadingUsers(false));
+      .finally(() => {
+        if (active) setLoadingUsers(false);
+      });
+    return () => {
+      active = false;
+    };
   }, [canManageUsers]);
 
   async function handleAddMedicine(e: React.FormEvent) {

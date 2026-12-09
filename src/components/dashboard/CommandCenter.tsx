@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useState } from 'react';
+import dynamic from 'next/dynamic';
 import { useRouter } from 'next/navigation';
 import {
   Activity,
@@ -26,13 +27,35 @@ import { createClient } from '@/lib/supabase/client';
 import { formatInr } from '@/lib/utils';
 import { Button, Card, StatusBadge } from '@/components/ui/primitives';
 import { AdminDirectoryTab } from './AdminDirectoryTab';
-import { AnalyticsHistoryTab } from './AnalyticsHistoryTab';
 import { InventoryBatchesTab } from './InventoryBatchesTab';
-import { NetworkGraphTab } from './NetworkGraphTab';
 import { OnboardFacilityModal } from './OnboardFacilityModal';
 import { ProcurementCenterTab } from './ProcurementCenterTab';
 import { RedistributionTab } from './RedistributionTab';
 import { SupplyIntelligenceTab } from './SupplyIntelligenceTab';
+
+const AnalyticsHistoryTab = dynamic(
+  () => import('./AnalyticsHistoryTab').then((mod) => mod.AnalyticsHistoryTab),
+  {
+    ssr: false,
+    loading: () => (
+      <Card className="p-6 text-xs text-slate-600">
+        Loading demand analytics charts...
+      </Card>
+    ),
+  }
+);
+
+const NetworkGraphTab = dynamic(
+  () => import('./NetworkGraphTab').then((mod) => mod.NetworkGraphTab),
+  {
+    ssr: false,
+    loading: () => (
+      <Card className="p-6 text-xs text-slate-600">
+        Loading network topology graph...
+      </Card>
+    ),
+  }
+);
 
 type SectionKey =
   | 'overview'
@@ -190,8 +213,14 @@ export function CommandCenter({ initialPayload }: CommandCenterProps) {
 
   return (
     <div className="min-h-screen bg-[#f4f7f9] text-slate-900 flex flex-col lg:flex-row">
+      <a
+        href="#main-content"
+        className="sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-50 focus:rounded-md focus:bg-teal-700 focus:px-3 focus:py-2 focus:text-xs focus:font-semibold focus:text-white"
+      >
+        Skip to main content
+      </a>
       {/* Enterprise Sidebar */}
-      <aside className="w-full lg:w-64 lg:shrink-0 lg:sticky lg:top-0 lg:h-screen border-b lg:border-b-0 lg:border-r border-slate-200 bg-white flex flex-col">
+      <aside aria-label="Workspace navigation" className="w-full lg:w-64 lg:shrink-0 lg:sticky lg:top-0 lg:h-screen border-b lg:border-b-0 lg:border-r border-slate-200 bg-white flex flex-col">
         <div className="flex items-center gap-2.5 border-b border-slate-200 px-4 py-3.5 shrink-0">
           <div className="flex h-8 w-8 items-center justify-center rounded-md bg-teal-700 text-white">
             <Activity className="h-4 w-4" />
@@ -206,7 +235,7 @@ export function CommandCenter({ initialPayload }: CommandCenterProps) {
           </div>
         </div>
 
-        <nav className="flex-1 space-y-1 p-3 overflow-x-auto lg:overflow-x-visible lg:overflow-y-auto flex lg:flex-col gap-1 lg:gap-0">
+        <nav aria-label="Primary navigation" className="flex-1 space-y-1 p-3 overflow-x-auto lg:overflow-x-visible lg:overflow-y-auto flex lg:flex-col gap-1 lg:gap-0">
           {navItems
             .filter((item) => item.visible)
             .map((item) => {
@@ -215,6 +244,7 @@ export function CommandCenter({ initialPayload }: CommandCenterProps) {
                 <button
                   key={item.key}
                   type="button"
+                  aria-current={isActive ? 'page' : undefined}
                   onClick={() => setActiveSection(item.key)}
                   className={`flex items-center justify-between gap-2 rounded-md px-3 py-2 text-xs font-medium whitespace-nowrap transition-colors cursor-pointer ${
                     isActive
@@ -326,7 +356,7 @@ export function CommandCenter({ initialPayload }: CommandCenterProps) {
           </div>
         </header>
 
-        <main className="flex-1 p-4 sm:p-6 space-y-5 max-w-7xl w-full mx-auto">
+        <main id="main-content" className="flex-1 p-4 sm:p-6 space-y-5 max-w-7xl w-full mx-auto">
           {/* Personalized KPI Strip */}
           <section
             aria-label="Key Performance Indicators"
@@ -586,7 +616,7 @@ export function CommandCenter({ initialPayload }: CommandCenterProps) {
                   </div>
                   <StatusBadge variant="healthy">
                     <ShieldCheck className="h-3.5 w-3.5" />
-                    DPDP Act 2023 • Zero Patient PII
+                    Zero Patient PII • Illustrative Facility Codes
                   </StatusBadge>
                 </div>
 
@@ -636,9 +666,6 @@ export function CommandCenter({ initialPayload }: CommandCenterProps) {
         open={onboardOpen}
         onClose={() => setOnboardOpen(false)}
         onSuccess={() => refreshDashboard()}
-        medicines={medicines}
-        actorId={profile.id}
-        actorRole={profile.role}
       />
     </div>
   );

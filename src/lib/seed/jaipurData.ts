@@ -1,9 +1,14 @@
+import 'server-only';
+import { randomBytes } from 'node:crypto';
 import { createAdminClient } from '@/lib/supabase/admin';
+
+function resolveSeedPassword(): string {
+  return process.env.DEMO_USER_PASSWORD || randomBytes(24).toString('base64url');
+}
 
 export const DEMO_ACCOUNTS = {
   cmo: {
     email: 'cmo@jaipurhealth.in',
-    password: 'AushadhiDemo@2026',
     fullName: 'Dr. Arvind Rathore (Super Admin & Coordinator)',
     role: 'super_admin' as const,
     roles: ['super_admin', 'network_coordinator'] as const,
@@ -11,7 +16,6 @@ export const DEMO_ACCOUNTS = {
   },
   super_admin: {
     email: 'cmo@jaipurhealth.in',
-    password: 'AushadhiDemo@2026',
     fullName: 'Dr. Arvind Rathore (Super Admin & Coordinator)',
     role: 'super_admin' as const,
     roles: ['super_admin', 'network_coordinator'] as const,
@@ -19,7 +23,6 @@ export const DEMO_ACCOUNTS = {
   },
   hospital_admin: {
     email: 'admin@smsjaipur.in',
-    password: 'AushadhiDemo@2026',
     fullName: 'Dr. Kavita Joshi (SMS Hospital Admin)',
     role: 'hospital_admin' as const,
     roles: ['hospital_admin'] as const,
@@ -27,7 +30,6 @@ export const DEMO_ACCOUNTS = {
   },
   pharmacist: {
     email: 'pharmacist@bagruphc.in',
-    password: 'AushadhiDemo@2026',
     fullName: 'Meera Sharma (Bagru PHC Pharmacist)',
     role: 'pharmacist' as const,
     roles: ['pharmacist'] as const,
@@ -35,7 +37,6 @@ export const DEMO_ACCOUNTS = {
   },
   local_pharmacist: {
     email: 'pharmacy@malviyanagar.in',
-    password: 'AushadhiDemo@2026',
     fullName: 'Rohan Gupta (Malviya Nagar Local Pharmacy)',
     role: 'pharmacist' as const,
     roles: ['pharmacist'] as const,
@@ -43,7 +44,6 @@ export const DEMO_ACCOUNTS = {
   },
   procurement_officer: {
     email: 'procurement@jaipurhealth.in',
-    password: 'AushadhiDemo@2026',
     fullName: 'Vikram Singh (District Procurement Officer)',
     role: 'procurement_officer' as const,
     roles: ['procurement_officer'] as const,
@@ -51,7 +51,6 @@ export const DEMO_ACCOUNTS = {
   },
   network_coordinator: {
     email: 'coordinator@jaipurhealth.in',
-    password: 'AushadhiDemo@2026',
     fullName: 'Dr. Neha Kapoor (Network Coordinator)',
     role: 'network_coordinator' as const,
     roles: ['network_coordinator'] as const,
@@ -561,24 +560,23 @@ export async function seedJaipurNetwork(options?: { resetExisting?: boolean }) {
 
   for (const account of uniqueAccounts) {
     const existing = existingByEmail.get(account.email.toLowerCase());
+    const seedPassword = resolveSeedPassword();
     let userId: string;
 
     if (existing) {
       userId = existing.id;
       await admin.auth.admin.updateUserById(userId, {
-        password: account.password,
+        password: seedPassword,
         email_confirm: true,
       });
     } else {
       const { data: created, error: createErr } =
         await admin.auth.admin.createUser({
           email: account.email,
-          password: account.password,
+          password: seedPassword,
           email_confirm: true,
           user_metadata: {
             full_name: account.fullName,
-            role: account.role,
-            roles: [...account.roles],
           },
         });
       if (createErr || !created.user) {

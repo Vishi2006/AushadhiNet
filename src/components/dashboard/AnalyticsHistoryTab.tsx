@@ -217,10 +217,14 @@ export function AnalyticsHistoryTab({
         <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
           <div className="flex flex-wrap items-center gap-3">
             <div>
-              <label className="block text-[11px] font-medium text-slate-500">
+              <label
+                htmlFor="analytics-facility-select"
+                className="block text-[11px] font-medium text-slate-600"
+              >
                 Facility / Local Pharmacy
               </label>
               <select
+                id="analytics-facility-select"
                 value={selectedFacilityId}
                 onChange={(e) => setSelectedFacilityId(e.target.value)}
                 className="mt-1 rounded-md border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium text-slate-900 focus:border-teal-700 focus:outline-none"
@@ -235,10 +239,14 @@ export function AnalyticsHistoryTab({
             </div>
 
             <div>
-              <label className="block text-[11px] font-medium text-slate-500">
+              <label
+                htmlFor="analytics-medicine-select"
+                className="block text-[11px] font-medium text-slate-600"
+              >
                 Essential Medicine
               </label>
               <select
+                id="analytics-medicine-select"
                 value={selectedMedicineId}
                 onChange={(e) => setSelectedMedicineId(e.target.value)}
                 className="mt-1 rounded-md border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium text-slate-900 focus:border-teal-700 focus:outline-none"
@@ -358,7 +366,11 @@ export function AnalyticsHistoryTab({
             total over 14 days).
           </div>
 
-          <div className="h-64 w-full">
+          <div
+            role="img"
+            aria-label={`Demand forecast chart: ${mlResult.trendDirection} trend (${mlResult.trendPercent}%), next 7-day average ${mlResult.next7DayAvg} units per day`}
+            className="h-64 w-full"
+          >
             <ResponsiveContainer width="100%" height="100%">
               <ComposedChart data={mlResult.series}>
                 <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" vertical={false} />
@@ -454,7 +466,11 @@ export function AnalyticsHistoryTab({
             <BarChart3 className="h-4 w-4 text-teal-700" />
           </div>
 
-          <div className="h-72 w-full">
+          <div
+            role="img"
+            aria-label={`Days-of-stock coverage bar chart across ${coverageChartData.length} medicines`}
+            className="h-72 w-full"
+          >
             <ResponsiveContainer width="100%" height="100%">
               <BarChart data={coverageChartData} layout="vertical" margin={{ left: 10, right: 16 }}>
                 <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" horizontal={false} />
@@ -546,10 +562,14 @@ export function AnalyticsHistoryTab({
 
           <form onSubmit={handleLogDispensing} className="space-y-3">
             <div className="space-y-1">
-              <label className="block text-xs font-medium text-slate-700">
+              <label
+                htmlFor="log-facility-select"
+                className="block text-xs font-medium text-slate-700"
+              >
                 Store / Facility
               </label>
               <select
+                id="log-facility-select"
                 value={logFacilityId}
                 onChange={(e) => setLogFacilityId(e.target.value)}
                 className="w-full rounded-md border border-slate-200 bg-white px-3 py-2 text-xs focus:border-teal-700 focus:outline-none"
@@ -563,10 +583,14 @@ export function AnalyticsHistoryTab({
             </div>
 
             <div className="space-y-1">
-              <label className="block text-xs font-medium text-slate-700">
+              <label
+                htmlFor="log-medicine-select"
+                className="block text-xs font-medium text-slate-700"
+              >
                 Medicine
               </label>
               <select
+                id="log-medicine-select"
                 value={logMedicineId}
                 onChange={(e) => setLogMedicineId(e.target.value)}
                 className="w-full rounded-md border border-slate-200 bg-white px-3 py-2 text-xs focus:border-teal-700 focus:outline-none"
@@ -580,10 +604,14 @@ export function AnalyticsHistoryTab({
             </div>
 
             <div className="space-y-1">
-              <label className="block text-xs font-medium text-slate-700">
+              <label
+                htmlFor="log-units-input"
+                className="block text-xs font-medium text-slate-700"
+              >
                 Units Dispensed Today
               </label>
               <input
+                id="log-units-input"
                 type="number"
                 min={1}
                 required

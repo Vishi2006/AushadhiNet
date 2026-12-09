@@ -1,73 +1,103 @@
+import { randomBytes } from 'node:crypto';
 import { NextResponse } from 'next/server';
 import { z } from 'zod';
+import { getClientIp, handleApiError, parseJsonBody } from '@/lib/api/http';
+import { AUTH_RATE_LIMIT, checkRateLimit } from '@/lib/api/rateLimit';
+import { DEMO_ACCOUNTS, seedJaipurNetwork } from '@/lib/seed/jaipurData';
 import { createAdminClient } from '@/lib/supabase/admin';
 import { createClient } from '@/lib/supabase/server';
-import { DEMO_ACCOUNTS, seedJaipurNetwork } from '@/lib/seed/jaipurData';
 
-const demoLoginSchema = z.object({
-  role: z.enum([
-    'cmo',
-    'super_admin',
-    'hospital_admin',
-    'pharmacist',
-    'local_pharmacist',
-    'procurement_officer',
-    'network_coordinator',
-  ]),
-});
+const demoLoginSchema = z
+  .object({
+    role: z.enum([
+      'cmo',
+      'super_admin',
+      'hospital_admin',
+      'pharmacist',
+      'local_pharmacist',
+      'procurement_officer',
+      'network_coordinator',
+    ]),
+  })
+  .strict();
 
 export async function POST(request: Request) {
-  try {
-    const body = await request.json();
-    const parsed = demoLoginSchema.safeParse(body);
-    if (!parsed.success) {
-      return NextResponse.json(
-        { error: 'Invalid role requested' },
-        { status: 400 }
-      );
-    }
+  if (process.env.DEMO_MODE !== 'true') {
+    return NextResponse.json(
+      { error: 'Demo mode is disabled' },
+      { status: 403 }
+    );
+  }
 
+  const rateLimited = checkRateLimit({
+    scope: 'auth:demo',
+    ip: getClientIp(request),
+    config: AUTH_RATE_LIMIT,
+  });
+  if (rateLimited) return rateLimited;
+
+  const parsed = await parseJsonBody(request, demoLoginSchema);
+  if (!parsed.ok) return parsed.response;
+
+  try {
     const account = DEMO_ACCOUNTS[parsed.data.role];
     const admin = createAdminClient();
 
-    // Auto-seed Jaipur District Health Network if facilities table is empty
     const { count } = await admin
       .from('facilities')
       .select('id', { count: 'exact', head: true });
 
     if (!count || count === 0) {
       await seedJaipurNetwork({ resetExisting: false });
-    } else {
-      // Ensure demo user exists even if facilities were already seeded
-      const usersList = await admin.auth.admin.listUsers({
+    }
+
+    const usersList = await admin.auth.admin.listUsers({
+      page: 1,
+      perPage: 200,
+    });
+    let demoUser = usersList.data?.users?.find(
+      (u) => u.email?.toLowerCase() === account.email.toLowerCase()
+    );
+
+    if (!demoUser) {
+      await seedJaipurNetwork({ resetExisting: false });
+      const refreshed = await admin.auth.admin.listUsers({
         page: 1,
         perPage: 200,
       });
-      const exists = usersList.data?.users?.some(
+      demoUser = refreshed.data?.users?.find(
         (u) => u.email?.toLowerCase() === account.email.toLowerCase()
       );
-      if (!exists) {
-        await seedJaipurNetwork({ resetExisting: false });
-      }
     }
+
+    if (!demoUser) {
+      return NextResponse.json(
+        { error: 'Demo account unavailable' },
+        { status: 500 }
+      );
+    }
+
+    const ephemeralPassword = randomBytes(24).toString('base64url');
+    await admin.auth.admin.updateUserById(demoUser.id, {
+      password: ephemeralPassword,
+      email_confirm: true,
+    });
 
     const supabase = await createClient();
     const { error: signInError } = await supabase.auth.signInWithPassword({
       email: account.email,
-      password: account.password,
+      password: ephemeralPassword,
     });
 
     if (signInError) {
       return NextResponse.json(
-        { error: signInError.message },
+        { error: 'Unable to sign in to demo account' },
         { status: 401 }
       );
     }
 
     return NextResponse.json({ ok: true, role: account.role });
   } catch (err) {
-    const message =
-      err instanceof Error ? err.message : 'Demo login failed';
-    return NextResponse.json({ error: message }, { status: 500 });
+    return handleApiError(err, 'Demo login failed');
   }
 }

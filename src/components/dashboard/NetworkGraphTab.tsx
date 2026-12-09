@@ -295,7 +295,11 @@ export function NetworkGraphTab({
           </div>
         </div>
 
-        <div className="h-[460px] w-full bg-slate-50/60">
+        <div
+          role="img"
+          aria-label={`Supply network topology showing ${facilities.length} facilities and ${edges.length} transfer connections`}
+          className="h-[460px] w-full bg-slate-50/60"
+        >
           <ReactFlow
             nodes={nodes}
             edges={edges}
@@ -307,6 +311,21 @@ export function NetworkGraphTab({
             <Controls showInteractive={false} />
           </ReactFlow>
         </div>
+        <details className="border-t border-slate-200 px-4 py-2 text-xs text-slate-700">
+          <summary className="cursor-pointer font-medium text-slate-800">
+            Accessible Topology Summary ({facilities.length} facilities, {edges.length} transfer links)
+          </summary>
+          <ul className="mt-2 space-y-1 list-disc pl-5">
+            {transferProposals.slice(0, 10).map((p) => (
+              <li key={p.id}>
+                {p.donorFacilityName} → {p.recipientFacilityName}: {p.quantity} units of {p.medicineName} ({p.distanceKm} km)
+              </li>
+            ))}
+            {transferProposals.length === 0 && (
+              <li>No active transfer links between facilities.</li>
+            )}
+          </ul>
+        </details>
       </Card>
 
       {/* Facility Inspector Drawer */}
@@ -410,7 +429,11 @@ export function NetworkGraphTab({
                   <h4 className="mb-2 text-xs font-semibold uppercase tracking-wider text-slate-500">
                     14-Day Aggregate Consumption (Units/Day)
                   </h4>
-                  <div className="h-36 w-full rounded border border-slate-200 p-2">
+                  <div
+                    role="img"
+                    aria-label={`14-day aggregate consumption chart for ${selectedFacility.name}`}
+                    className="h-36 w-full rounded border border-slate-200 p-2"
+                  >
                     <ResponsiveContainer width="100%" height="100%">
                       <BarChart data={burnChartData}>
                         <CartesianGrid

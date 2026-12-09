@@ -1,3 +1,4 @@
+import { ENGINE_CONFIG } from './config';
 import { addDaysIso } from './forecast';
 import type { ConsumptionLog } from './types';
 
@@ -37,42 +38,40 @@ function fitOlsAndHolt(values: number[]) {
   let sumXX = 0;
 
   for (let i = 0; i < n; i++) {
+    const val = values[i] ?? 0;
     sumX += i;
-    sumY += values[i];
-    sumXY += i * values[i];
+    sumY += val;
+    sumXY += i * val;
     sumXX += i * i;
   }
 
-  const meanX = sumX / n;
-  const meanY = sumY / n;
+  const meanX = n > 0 ? sumX / n : 0;
+  const meanY = n > 0 ? sumY / n : 0;
   const denom = sumXX - n * meanX * meanX;
   const slope = denom !== 0 ? (sumXY - n * meanX * meanY) / denom : 0;
   const intercept = meanY - slope * meanX;
 
-  const alpha = 0.35;
-  const beta = 0.15;
-  let level = values[0];
-  let holtTrend = n > 1 ? values[1] - values[0] : 0;
+  const alpha = ENGINE_CONFIG.HOLT_ALPHA;
+  const beta = ENGINE_CONFIG.HOLT_BETA;
+  let level = values[0] ?? 0;
+  let holtTrend = n > 1 ? (values[1] ?? level) - level : 0;
 
   const fitted: number[] = [];
   for (let i = 0; i < n; i++) {
+    const val = values[i] ?? 0;
     const olsVal = Math.max(0, intercept + slope * i);
     const holtPred = Math.max(0, level + holtTrend);
     fitted.push(0.5 * olsVal + 0.5 * holtPred);
 
     const prevLevel = level;
-    level = alpha * values[i] + (1 - alpha) * (level + holtTrend);
+    level = alpha * val + (1 - alpha) * (level + holtTrend);
     holtTrend = beta * (level - prevLevel) + (1 - beta) * holtTrend;
   }
 
   return { slope, intercept, meanY, level, holtTrend, fitted };
 }
 
-/**
- * Pure TypeScript ML Time-Series Forecaster:
- * Combines OLS linear trend with Holt's exponential smoothing,
- * and validates using rolling-origin out-of-sample backtesting (MAE, RMSE, WAPE).
- */
+/** Predicts forward demand using OLS linear trend + Holt smoothing with rolling-origin backtesting. */
 export function predictDemandSeries(
   logs: ConsumptionLog[],
   horizonDays = 14
@@ -101,14 +100,17 @@ export function predictDemandSeries(
 
   const byDate = new Map<string, number>();
   for (const log of logs) {
-    byDate.set(log.date, (byDate.get(log.date) ?? 0) + log.units_consumed);
+    byDate.set(
+      log.date,
+      (byDate.get(log.date) ?? 0) + Math.max(0, log.units_consumed)
+    );
   }
 
   const sorted = [...byDate.entries()].sort((a, b) => a[0].localeCompare(b[0]));
   const n = sorted.length;
   const values = sorted.map(([, v]) => v);
 
-  if (n < 7) {
+  if (n < ENGINE_CONFIG.ML_MIN_OBSERVATIONS) {
     const avg = values.reduce((s, v) => s + v, 0) / n;
     return {
       series: sorted.map(([date, actual]) => ({
@@ -135,8 +137,10 @@ export function predictDemandSeries(
     };
   }
 
-  // Rolling-origin out-of-sample backtest (train on first 70%, evaluate on last 30%)
-  const splitIdx = Math.max(5, Math.floor(n * 0.7));
+  const splitIdx = Math.max(
+    ENGINE_CONFIG.ML_MIN_TRAIN_OBSERVATIONS,
+    Math.floor(n * ENGINE_CONFIG.ML_TRAIN_RATIO)
+  );
   const trainValues = values.slice(0, splitIdx);
   const testValues = values.slice(splitIdx);
   const trainFit = fitOlsAndHolt(trainValues);
@@ -149,13 +153,14 @@ export function predictDemandSeries(
     const olsTest = trainFit.intercept + trainFit.slope * (splitIdx - 1 + h);
     const holtTest = trainFit.level + trainFit.holtTrend * h;
     const pred = Math.max(0, 0.5 * olsTest + 0.5 * holtTest);
-    const err = testValues[h - 1] - pred;
+    const actualVal = testValues[h - 1] ?? 0;
+    const err = actualVal - pred;
     absErrSum += Math.abs(err);
     sqErrSum += err * err;
-    actualSum += testValues[h - 1];
+    actualSum += actualVal;
   }
 
-  const testN = testValues.length;
+  const testN = Math.max(1, testValues.length);
   const mae = Number((absErrSum / testN).toFixed(2));
   const rmse = Number(Math.sqrt(sqErrSum / testN).toFixed(2));
   const wapePct =
@@ -164,11 +169,10 @@ export function predictDemandSeries(
     Math.max(0, Math.min(99.9, 100 - wapePct)).toFixed(1)
   );
 
-  // Full-series fit for forward 14-day projection
   const fullFit = fitOlsAndHolt(values);
   let fullSqErr = 0;
   for (let i = 0; i < n; i++) {
-    const err = values[i] - fullFit.fitted[i];
+    const err = (values[i] ?? 0) - (fullFit.fitted[i] ?? 0);
     fullSqErr += err * err;
   }
   const se = n > 2 ? Math.sqrt(fullSqErr / (n - 2)) : 0;
@@ -176,12 +180,13 @@ export function predictDemandSeries(
   const series: MLDemandPoint[] = sorted.map(([date, actual], i) => ({
     date: date.slice(5),
     actual,
-    predicted: Number(fullFit.fitted[i].toFixed(1)),
+    predicted: Number((fullFit.fitted[i] ?? 0).toFixed(1)),
     lowerBound: null,
     upperBound: null,
   }));
 
-  const lastDate = new Date(`${sorted[n - 1][0]}T00:00:00Z`);
+  const lastEntry = sorted[n - 1];
+  const lastDate = new Date(`${lastEntry?.[0] ?? '2026-01-01'}T00:00:00Z`);
   let next7Sum = 0;
   let next14Total = 0;
 
@@ -207,10 +212,14 @@ export function predictDemandSeries(
     });
   }
 
-  const next7DayAvg = Number((next7Sum / Math.min(7, horizonDays)).toFixed(1));
+  const next7DayAvg = Number(
+    (next7Sum / Math.min(7, Math.max(1, horizonDays))).toFixed(1)
+  );
   const trendPercent =
     fullFit.meanY > 0
-      ? Number((((next7DayAvg - fullFit.meanY) / fullFit.meanY) * 100).toFixed(1))
+      ? Number(
+          (((next7DayAvg - fullFit.meanY) / fullFit.meanY) * 100).toFixed(1)
+        )
       : 0;
 
   const trendDirection: MLForecastResult['trendDirection'] =
@@ -224,7 +233,7 @@ export function predictDemandSeries(
     backtest: {
       dataStatus: 'VALID',
       observationCount: n,
-      evaluationWindowDays: testN,
+      evaluationWindowDays: testValues.length,
       mae,
       rmse,
       wapePct,

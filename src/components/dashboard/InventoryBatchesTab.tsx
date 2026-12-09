@@ -9,6 +9,7 @@ import type {
   Medicine,
 } from '@/lib/engine/types';
 import { Button, Card, StatusBadge } from '@/components/ui/primitives';
+import { CsvIngestionCard } from '@/components/dashboard/CsvIngestionCard';
 import { formatInr } from '@/lib/utils';
 
 interface InventoryBatchesTabProps {
@@ -138,10 +139,14 @@ export function InventoryBatchesTab({
           <form onSubmit={handleAddBatch} className="space-y-3">
             {!isFacilityScoped && (
               <div className="space-y-1">
-                <label className="block text-xs font-medium text-slate-700">
+                <label
+                  htmlFor="batch-facility-select"
+                  className="block text-xs font-medium text-slate-700"
+                >
                   Facility
                 </label>
                 <select
+                  id="batch-facility-select"
                   value={batchFacilityId}
                   onChange={(e) => setBatchFacilityId(e.target.value)}
                   className="w-full rounded-md border border-slate-200 bg-white px-3 py-2 text-xs focus:border-teal-700 focus:outline-none"
@@ -156,10 +161,14 @@ export function InventoryBatchesTab({
             )}
 
             <div className="space-y-1">
-              <label className="block text-xs font-medium text-slate-700">
+              <label
+                htmlFor="batch-medicine-select"
+                className="block text-xs font-medium text-slate-700"
+              >
                 Medicine
               </label>
               <select
+                id="batch-medicine-select"
                 value={batchMedicineId}
                 onChange={(e) => setBatchMedicineId(e.target.value)}
                 className="w-full rounded-md border border-slate-200 bg-white px-3 py-2 text-xs focus:border-teal-700 focus:outline-none"
@@ -173,10 +182,14 @@ export function InventoryBatchesTab({
             </div>
 
             <div className="space-y-1">
-              <label className="block text-xs font-medium text-slate-700">
+              <label
+                htmlFor="batch-number-input"
+                className="block text-xs font-medium text-slate-700"
+              >
                 Batch Number
               </label>
               <input
+                id="batch-number-input"
                 type="text"
                 required
                 value={batchNumber}
@@ -188,10 +201,14 @@ export function InventoryBatchesTab({
 
             <div className="grid grid-cols-2 gap-2">
               <div className="space-y-1">
-                <label className="block text-xs font-medium text-slate-700">
+                <label
+                  htmlFor="batch-quantity-input"
+                  className="block text-xs font-medium text-slate-700"
+                >
                   Quantity
                 </label>
                 <input
+                  id="batch-quantity-input"
                   type="number"
                   min={1}
                   required
@@ -202,10 +219,14 @@ export function InventoryBatchesTab({
               </div>
 
               <div className="space-y-1">
-                <label className="block text-xs font-medium text-slate-700">
+                <label
+                  htmlFor="batch-expiry-input"
+                  className="block text-xs font-medium text-slate-700"
+                >
                   Expiry Date
                 </label>
                 <input
+                  id="batch-expiry-input"
                   type="date"
                   required
                   value={expiryDate}
@@ -312,6 +333,8 @@ export function InventoryBatchesTab({
           </table>
         </div>
       </Card>
+
+      {canManageInventory && <CsvIngestionCard onSuccess={onRefresh} />}
     </div>
   );
 }
