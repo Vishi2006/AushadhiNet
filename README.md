@@ -1,5 +1,6 @@
 # AushadhiNet — AI-Powered Healthcare Medicine Supply Intelligence Platform
 
+> **Live Demo:** [https://aushadhi-net.vercel.app](https://aushadhi-net.vercel.app)  
 > **Hackathon Theme:** Last-Mile Healthcare Crisis: Preventing Essential Medicine Stockouts Before They Happen  
 > **Chosen Vertical:** Healthcare & Last-Mile Medicine Supply Chain Intelligence  
 > **Architecture:** Neuro-Symbolic Supply Intelligence on Next.js 16 (App Router, TypeScript) + Supabase + OpenRouter
@@ -132,7 +133,7 @@ Judges can type scenarios like *"Monsoon dengue outbreak in Bagru PHC and Sangan
 
 ## 7. Quick Start & Testing Guide (Seed Data + Custom Accounts)
 
-1. **Database Setup:** Run `supabase/schema.sql` and `supabase/migrations/002_rbac_and_workflows.sql` in your Supabase **SQL Editor**.
+1. **Database Setup:** Run `supabase/schema.sql`, `supabase/migrations/002_rbac_and_workflows.sql`, `supabase/migrations/003_strict_rls_and_audit.sql`, and `supabase/migrations/004_atomic_transfer_and_rls.sql` in order in your Supabase **SQL Editor**.
 2. **Environment:** Configure `.env.local` using `.env.example` (`NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY`, optional `OPENROUTER_API_KEY`).
 3. **Run Locally:**
    ```bash
@@ -143,10 +144,10 @@ Judges can type scenarios like *"Monsoon dengue outbreak in Bagru PHC and Sangan
 5. **Option B — Create Your Own Account:** Click **Create account** on `/login` to register a brand-new user with email/password and choose a role (auto-confirmed for instant testing).
 6. **Verify Tests & Build:**
    ```bash
-   npx tsx --test src/lib/engine/__tests__/engine.test.ts src/lib/engine/__tests__/mlForecast.test.ts src/lib/engine/__tests__/adversarial.test.ts src/lib/auth/__tests__/rbac.test.ts
+   npm test
    npm run build
    ```
-   - **Unit & Adversarial Tests:** 9/9 passing
+   - **Unit & Adversarial Tests (`vitest run`):** 9/9 passing across 4 test files
    - **Production Build:** Clean pass across all 19 App Router pages and API routes (`0` TypeScript errors).
 
 ---
