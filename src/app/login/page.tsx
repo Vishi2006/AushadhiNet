@@ -82,8 +82,7 @@ export default function LoginPage() {
           setError(signInErr.message);
           return;
         }
-        router.push('/dashboard');
-        router.refresh();
+        window.location.assign('/dashboard');
       } else {
         const res = await fetch('/api/auth/signup', {
           method: 'POST',
@@ -110,8 +109,16 @@ export default function LoginPage() {
           setMode('login');
           return;
         }
-        router.push('/dashboard');
-        router.refresh();
+        const { error: signInErr } = await supabase.auth.signInWithPassword({
+          email,
+          password,
+        });
+        if (signInErr) {
+          setNotice('Account created. Please sign in with your credentials.');
+          setMode('login');
+          return;
+        }
+        window.location.assign('/dashboard');
       }
     } catch {
       setError('Authentication failed. Check Supabase environment configuration.');
