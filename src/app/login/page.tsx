@@ -82,7 +82,8 @@ export default function LoginPage() {
           setError(signInErr.message);
           return;
         }
-        window.location.assign('/dashboard');
+        router.push('/dashboard');
+        router.refresh();
       } else {
         const res = await fetch('/api/auth/signup', {
           method: 'POST',
@@ -118,7 +119,8 @@ export default function LoginPage() {
           setMode('login');
           return;
         }
-        window.location.assign('/dashboard');
+        router.push('/dashboard');
+        router.refresh();
       }
     } catch {
       setError('Authentication failed. Check Supabase environment configuration.');
