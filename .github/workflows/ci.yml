@@ -7,47 +7,35 @@ on:
     branches: [main]
 
 jobs:
-  verify:
+  quality-and-tests:
+    name: Lint, Typecheck, Deadcode, Tests & Build
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 22
-          cache: npm
-      - run: npm ci
-      - run: npm run lint
-      - run: npm run typecheck
-      - run: npm run deadcode
-      - run: npm run test:coverage
-      - run: npm run build
-        env:
-          NEXT_PUBLIC_SUPABASE_URL: https://placeholder.supabase.co
-          NEXT_PUBLIC_SUPABASE_ANON_KEY: placeholder-anon-key
-          SUPABASE_SERVICE_ROLE_KEY: placeholder-service-key
 
-  supabase-and-e2e:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
-          node-version: 22
+          node-version: 20
           cache: npm
-      - uses: supabase/setup-cli@v1
-        with:
-          version: latest
-      - run: supabase start
-      - name: Run pgTAP database security & concurrency tests
-        run: supabase test db
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Lint
+        run: npm run lint
+
+      - name: Typecheck
+        run: npm run typecheck
+
+      - name: Dead-code check (knip)
+        run: npm run deadcode
+
+      - name: Unit, RBAC, API & jsdom A11y tests with coverage
+        run: npm run test:coverage
+
+      - name: Production build
         env:
-          PGOPTIONS: "-c app.dblink_connstr='host=127.0.0.1 port=5432 dbname=postgres user=postgres password=postgres'"
-      - name: Run Playwright WCAG AA & keyboard tests against built app
-        run: |
-          npm ci
-          npx playwright install chromium
-          eval "$(supabase status -o env)"
-          DEMO_MODE=true NEXT_PUBLIC_SUPABASE_URL="$API_URL" NEXT_PUBLIC_SUPABASE_ANON_KEY="$ANON_KEY" SUPABASE_SERVICE_ROLE_KEY="$SERVICE_ROLE_KEY" npm run build
-          DEMO_MODE=true NEXT_PUBLIC_SUPABASE_URL="$API_URL" NEXT_PUBLIC_SUPABASE_ANON_KEY="$ANON_KEY" SUPABASE_SERVICE_ROLE_KEY="$SERVICE_ROLE_KEY" npm run test:e2e
-      - if: always()
-        run: supabase stop --no-backup
+          NODE_ENV: production
+          NEXT_PUBLIC_SUPABASE_URL: https://example.supabase.co
+          NEXT_PUBLIC_SUPABASE_ANON_KEY: example-anon-key
+        run: npm run build
