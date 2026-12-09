@@ -3,6 +3,7 @@ import { NextResponse } from 'next/server';
 import { z } from 'zod';
 import { buildDeterministicExplainFallback } from '@/lib/ai/explainFallback';
 import { handleApiError, parseJsonBody } from '@/lib/api/http';
+import { checkDemoWriteRateLimit } from '@/lib/api/rateLimit';
 import { requirePermission } from '@/lib/auth/serverAuth';
 import { ENGINE_CONFIG } from '@/lib/engine/config';
 import { diffDays } from '@/lib/engine/expiry';
@@ -42,6 +43,10 @@ const patchTransferSchema = z
 export async function POST(request: Request) {
   const auth = await requirePermission();
   if (!auth.ok) return auth.response;
+  if (auth.ctx.isDemo) {
+    const limited = checkDemoWriteRateLimit(auth.ctx.userId, 'demo_transfers');
+    if (limited) return limited;
+  }
 
   const parsed = await parseJsonBody(request, createTransferSchema);
   if (!parsed.ok) return parsed.response;
@@ -314,6 +319,10 @@ export async function POST(request: Request) {
 export async function PATCH(request: Request) {
   const auth = await requirePermission();
   if (!auth.ok) return auth.response;
+  if (auth.ctx.isDemo) {
+    const limited = checkDemoWriteRateLimit(auth.ctx.userId, 'demo_transfers');
+    if (limited) return limited;
+  }
 
   const parsed = await parseJsonBody(request, patchTransferSchema);
   if (!parsed.ok) return parsed.response;

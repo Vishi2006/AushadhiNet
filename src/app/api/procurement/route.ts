@@ -2,6 +2,7 @@ import { revalidateTag } from 'next/cache';
 import { NextResponse } from 'next/server';
 import { z } from 'zod';
 import { handleApiError, parseJsonBody } from '@/lib/api/http';
+import { checkDemoWriteRateLimit } from '@/lib/api/rateLimit';
 import { requirePermission } from '@/lib/auth/serverAuth';
 import { createAdminClient } from '@/lib/supabase/admin';
 
@@ -44,6 +45,10 @@ export async function POST(request: Request) {
     'Forbidden: Procurement permissions required'
   );
   if (!auth.ok) return auth.response;
+  if (auth.ctx.isDemo) {
+    const limited = checkDemoWriteRateLimit(auth.ctx.userId, 'demo_procurement');
+    if (limited) return limited;
+  }
 
   const parsed = await parseJsonBody(request, createPoSchema);
   if (!parsed.ok) return parsed.response;
@@ -110,6 +115,10 @@ export async function PATCH(request: Request) {
     'Forbidden'
   );
   if (!auth.ok) return auth.response;
+  if (auth.ctx.isDemo) {
+    const limited = checkDemoWriteRateLimit(auth.ctx.userId, 'demo_procurement');
+    if (limited) return limited;
+  }
 
   const parsed = await parseJsonBody(request, patchPoSchema);
   if (!parsed.ok) return parsed.response;

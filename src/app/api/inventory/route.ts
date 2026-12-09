@@ -2,6 +2,7 @@ import { revalidateTag } from 'next/cache';
 import { NextResponse } from 'next/server';
 import { z } from 'zod';
 import { handleApiError, parseJsonBody } from '@/lib/api/http';
+import { checkDemoWriteRateLimit } from '@/lib/api/rateLimit';
 import { requirePermission } from '@/lib/auth/serverAuth';
 import { dispatchCriticalAlerts } from '@/lib/notify';
 import { createAdminClient } from '@/lib/supabase/admin';
@@ -46,6 +47,10 @@ export async function POST(request: Request) {
     'Forbidden: Inventory management role required'
   );
   if (!auth.ok) return auth.response;
+  if (auth.ctx.isDemo) {
+    const limited = checkDemoWriteRateLimit(auth.ctx.userId, 'demo_inventory');
+    if (limited) return limited;
+  }
 
   const parsed = await parseJsonBody(request, inventorySchema);
   if (!parsed.ok) return parsed.response;
