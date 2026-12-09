@@ -17,6 +17,8 @@ declare
   v_batch uuid := '40000000-0000-4000-8000-000000000001';
   v_trf_pending uuid := '50000000-0000-4000-8000-000000000001';
 begin
+  perform set_config('request.jwt.claim.role', 'service_role', true);
+
   insert into auth.users (id, email, raw_user_meta_data, aud, role)
   values
     (v_admin_id, 'admin_pgtap@test.local', '{"full_name":"Admin"}', 'authenticated', 'authenticated'),
@@ -92,6 +94,7 @@ select is(
 
 -- (a) & (f) Switch to authenticated normal user and verify privilege & read restrictions
 set local role authenticated;
+select set_config('request.jwt.claim.role', 'authenticated', true);
 select set_config('request.jwt.claims', '{"sub":"10000000-0000-4000-8000-000000000002","role":"authenticated"}', true);
 
 select throws_ok(
@@ -130,8 +133,6 @@ declare
   v_batch uuid := '40000000-0000-4000-8000-000000000002';
   v_admin uuid := '10000000-0000-4000-8000-000000000001';
   v_connstr text := 'dbname=' || current_database();
-  v_res1 int;
-  v_res2 int;
   v_err_count int := 0;
 begin
   -- Seed committed rows in autonomous dblink so two parallel sessions can see them
@@ -150,14 +151,17 @@ begin
   ));
   perform dblink_exec(v_connstr, format(
     'insert into public.transfer_orders (id, donor_facility_id, recipient_facility_id, medicine_id, batch_id, quantity, status, created_by) values (%L, %L, %L, %L, %L, 75, %L, %L) on conflict do nothing',
-    v_trf_approved, v_fac_a, v_fac_b, v_med, v_batch, 'approved', v_admin
+    v_trf_approved, v_fac_a, v_fac_b, v_med, v_batch, 'approved', null
   ));
 
   perform dblink_connect('sess1', v_connstr);
   perform dblink_connect('sess2', v_connstr);
 
-  perform dblink_send_query('sess1', format('select set_config(''request.jwt.claim.role'', ''service_role'', true); select public.complete_transfer_order(%L, %L, ''super_admin'');', v_trf_approved, v_admin));
-  perform dblink_send_query('sess2', format('select set_config(''request.jwt.claim.role'', ''service_role'', true); select public.complete_transfer_order(%L, %L, ''super_admin'');', v_trf_approved, v_admin));
+  perform dblink_exec('sess1', 'select set_config(''request.jwt.claim.role'', ''service_role'', false)');
+  perform dblink_exec('sess2', 'select set_config(''request.jwt.claim.role'', ''service_role'', false)');
+
+  perform dblink_send_query('sess1', format('select public.complete_transfer_order(%L, %L, ''super_admin'')', v_trf_approved, v_admin));
+  perform dblink_send_query('sess2', format('select public.complete_transfer_order(%L, %L, ''super_admin'')', v_trf_approved, v_admin));
 
   begin
     perform * from dblink_get_result('sess1') as t(res text);
@@ -184,6 +188,17 @@ select is(
   225,
   '(e) concurrent completion decrements donor inventory exactly once (300 - 75 = 225)'
 );
+
+-- Clean up autonomous dblink rows so tests remain idempotent
+do $$
+declare
+  v_connstr text := 'dbname=' || current_database();
+begin
+  perform dblink_exec(v_connstr, 'delete from public.transfer_orders where id = ''50000000-0000-4000-8000-000000000002''');
+  perform dblink_exec(v_connstr, 'delete from public.inventory_batches where facility_id in (''20000000-0000-4000-8000-000000000003'', ''20000000-0000-4000-8000-000000000004'')');
+  perform dblink_exec(v_connstr, 'delete from public.medicines where id = ''30000000-0000-4000-8000-000000000002''');
+  perform dblink_exec(v_connstr, 'delete from public.facilities where id in (''20000000-0000-4000-8000-000000000003'', ''20000000-0000-4000-8000-000000000004'')');
+end $$;
 
 select * from finish();
 rollback;
