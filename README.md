@@ -154,6 +154,8 @@ Judges can type scenarios like *"Monsoon dengue outbreak in Bagru PHC and Sangan
 ## 8. Competition-Ready Enhancements & Documentation
 
 - **Strict Database-Level RLS (`supabase/migrations/003_strict_rls_and_audit.sql`):** Replaces broad `USING (true)` `SELECT` policies with facility-scoped policies and locks `audit_logs` against updates/deletes.
+- **Atomic Transactional Transfers (`supabase/migrations/004_atomic_transfer_and_rls.sql`):** Uses `complete_transfer_order` Postgres RPC with `FOR UPDATE` row locking to prevent race conditions and duplicate completion, plus `409 Conflict` duplicate guards on `POST /api/transfers`.
+- **Hardened API Security:** `/api/seed` requires `super_admin`, `/api/ai/simulate` requires `canRunSimulation`, and `/api/ai/explain` & `/api/ai/chat` require authenticated sessions.
 - **Rolling-Origin ML Backtesting:** Evaluates out-of-sample `MAE`, `RMSE`, and `WAPE` (returning `INSUFFICIENT_DATA` when `< 7` observations exist).
 - **Explainable Redistribution & Decision Impact Report:** Every proposal includes `selectionReason`, `rejectedAlternatives`, straight-line Haversine labeling, confirmation dialogs, and a 12-point Impact Report distinguishing *Projected Impact* from *Approved* and *Completed* actions.
 - **Before vs. After Crisis Simulator:** Displays baseline vs. simulated stockout, expiry, transfer, and PO deltas in memory.
