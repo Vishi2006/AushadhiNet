@@ -1,4 +1,4 @@
-export type UserRole =
+type UserRole =
   | 'cmo'
   | 'super_admin'
   | 'hospital_admin'
