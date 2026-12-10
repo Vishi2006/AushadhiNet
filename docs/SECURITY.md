@@ -3,7 +3,7 @@
 ## 1. Authentication & Signup
 - **Session Management**: `@supabase/ssr` middleware (`src/middleware.ts`) protects `/dashboard` and redirects authenticated users away from `/login`.
 - **No Self-Assigned Roles**: `POST /api/auth/signup` ignores/rejects client-supplied roles and assigns the lowest-privilege role (`pharmacist`) with `facility_id: null`. Role elevation and facility assignment are restricted to `super_admin` via `PATCH /api/admin/users` (audited in `audit_logs`).
-- **Email Confirmation**: Self-registered accounts require email confirmation (`email_confirm: false`) in all non-development environments (`NODE_ENV !== 'development'`).
+- **Self-Signup Auto-Confirmation**: Self-registered accounts are auto-confirmed (`email_confirm: true`) and are strictly assigned the lowest-privilege `pharmacist` role with `facility_id: null` (enforced by `.strict()` Zod + `005`/`006` DB triggers), so they cannot access or mutate any facility until elevated by a `super_admin`.
 - **Demo Mode (`DEMO_MODE=true`)**: Demo logins are handled exclusively through `POST /api/auth/demo`, gated by `process.env.DEMO_MODE === 'true'`. No demo passwords or service-role keys exist in client code or bundles.
 
 ## 2. Authorization, RBAC & Database Enforcement
