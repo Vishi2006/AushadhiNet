@@ -22,6 +22,17 @@ Public-health medicine supply chains across district hospitals, community health
 | **AI Grounding & Explainability** | [grounding.ts](src/lib/ai/grounding.ts), [explainFallback.ts](src/lib/ai/explainFallback.ts), [sanitize.ts](src/lib/ai/sanitize.ts) | [grounding.test.ts](src/lib/ai/__tests__/grounding.test.ts), [openrouter.test.ts](src/lib/ai/__tests__/openrouter.test.ts) |
 | **Accessibility (WCAG AA)** | [CommandCenter.tsx](src/components/dashboard/CommandCenter.tsx), [AnalyticsHistoryTab.tsx](src/components/dashboard/AnalyticsHistoryTab.tsx) | [a11y.test.tsx](src/components/__tests__/a11y.test.tsx), [AnalyticsHistoryTab.test.tsx](src/components/__tests__/AnalyticsHistoryTab.test.tsx) |
 
+### Platform Walkthrough & Screenshots
+
+| View | What It Demonstrates | Screenshot |
+|---|---|---|
+| **1. Role-Based Demo Access & Login** | One-click role-isolated demo sessions (`Super Admin`, `District CMO`, `PHC/Local Pharmacist`, `Hospital Admin`, `Procurement Officer`, `Network Coordinator`) alongside standard credential login. | ![Role-Based Demo Access and Login](docs/screenshots/login.png) |
+| **2. Network Overview & Supply Topology** | Live KPIs (7 critical stockouts, 6 FEFO expiry risks, ₹2,73,420 preserved), interactive React Flow facility topology, and per-facility medicine coverage & 14-day consumption breakdown. | ![Network Overview and Supply Topology](docs/screenshots/network-overview.jpg) |
+| **3. Centralized Supply Intelligence** | Deterministic shortage alerts (`days left` vs lead time), FEFO expiry risk ranking, min-cost redistribution opportunities, and post-redistribution procurement recommendations. | ![Centralized Supply Intelligence Center](docs/screenshots/supply-intelligence.jpg) |
+| **4. ML Demand Forecast & Stock Runway** | Rolling backtest accuracy (`94.4%`, `MAE 14.39`, `RMSE 17.24`), 14-day predicted demand with 95% confidence band, and facility-level stock runway comparison against the 14-day safety floor. | ![ML Demand Forecast and Stock Runway](docs/screenshots/ml-forecast.png) |
+| **5. Smart Redistribution Proposals** | Human-in-the-loop FEFO rescue proposals with Haversine distance, donor safety-buffer verification, ₹ savings, Impact Report, and grounded AI Explanation. | ![Smart Redistribution Proposals](docs/screenshots/redistribution.jpg) |
+| **6. Registered Facilities & Cold-Chain** | Facility directory with HFR/license codes, facility types (`District Hospital`, `CHC`, `PHC`, `Warehouse`, `Jan Aushadhi`, `Local Pharmacy`), and `2°C–8°C` cold-chain status. | ![Registered Facilities and Cold-Chain Directory](docs/screenshots/facilities.png) |
+
 ---
 
 ## Approach & Logic
