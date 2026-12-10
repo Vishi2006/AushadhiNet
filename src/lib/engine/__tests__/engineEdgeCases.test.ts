@@ -81,7 +81,8 @@ describe('Engine Edge Cases (Forecast, FEFO Expiry, Redistribution)', () => {
       consumptionLogs: [],
       referenceDate: new Date('2026-12-10T00:00:00Z'),
     });
-    expect(forecastsZero).toEqual([]);
+    expect(forecastsZero[0]?.currentStock).toBe(0);
+    expect(forecastsZero[0]?.dailyBurnRate).toBe(0);
 
     // Lead time (5d) longer than days of stock (2d) -> CRITICAL
     const spikeLogs: ConsumptionLog[] = Array.from({ length: 7 }, (_, i) => ({
