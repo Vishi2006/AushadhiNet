@@ -76,7 +76,7 @@ AushadhiNet separates **deterministic quantitative computation** from **optional
    - `DEMO_MODE=false` (set `DEMO_MODE=true` only in controlled demo environments to enable `/api/auth/demo`; demo sessions are blocked from destructive endpoints)
    - `ALERT_WEBHOOK_URL` (optional webhook for `CRITICAL_STOCKOUT` and `WASTAGE_RISK` alerts)
    - `UPSTASH_REDIS_REST_URL` and `UPSTASH_REDIS_REST_TOKEN` (optional distributed rate-limit store)
-3. Initialize the database using **either** [`supabase/schema.sql`](supabase/schema.sql) alone (consolidated schema) **or** [`supabase/migrations/001_initial_schema.sql`](supabase/migrations) through `007_lock_direct_writes.sql` in order (or `supabase db push` / `supabase start`) — **never both**.
+3. Initialize the database using **either** [`supabase/schema.sql`](supabase/schema.sql) alone (consolidated schema) **or** [`supabase/migrations/001_initial_schema.sql`](supabase/migrations) through `008_audit_is_demo.sql` in order (or `supabase db push` / `supabase start`) — **never both**. Verify with: `select column_name from information_schema.columns where table_schema = 'public' and table_name = 'audit_logs' and column_name = 'is_demo';`
 4. Run locally:
    ```bash
    npm run dev
@@ -121,13 +121,14 @@ AushadhiNet separates **deterministic quantitative computation** from **optional
 See [docs/SECURITY.md](docs/SECURITY.md) and [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for full details.
 
 - **Database & Signup Privilege-Escalation Prevention**: `POST /api/auth/signup` rejects client-supplied roles via `.strict()` Zod and assigns `pharmacist` with `facility_id: null`. `005_prevent_role_escalation.sql`, `006_harden_auth_and_rpc.sql`, and `007_lock_direct_writes.sql` enforce lowest-privilege defaults via `auth.users` and `profiles` triggers, restrict `profiles` `UPDATE` to `grant update (full_name) on public.profiles to authenticated`, revoke direct client table writes (`anon`, `authenticated`), restrict `profiles`/`audit_logs` `SELECT` policies, and lock down `SECURITY DEFINER` RPCs to `service_role` only.
-- **Email Confirmation & Demo Isolation**: Production signups require email confirmation (`NODE_ENV !== 'development'`). Demo login has no hardcoded passwords or service-role keys in client bundles, flags demo users with `app_metadata.is_demo`, and blocks demo sessions from `/api/seed`, `PATCH /api/admin/users`, and `POST /api/medicines`.
+- **Self-Signup & Demo Isolation**: Self-signup accounts are auto-confirmed for frictionless onboarding and are strictly assigned the lowest-privilege `pharmacist` role with `facility_id: null` (enforced by `.strict()` Zod + `005`/`006` DB triggers), so unverified users cannot access any facility data until a `super_admin` assigns them. Demo login has no hardcoded passwords or service-role keys in client bundles, flags demo users with `app_metadata.is_demo`, and blocks demo sessions from `/api/seed`, `PATCH /api/admin/users`, and `POST /api/medicines`.
 - **API Hardening & CSP**: Central `requirePermission()`, `.strict()` Zod schemas, 64 KB / 2 MB body-size caps, PII-free structured error logging (`src/lib/log.ts`), per-request nonce CSP (no `'unsafe-inline'`/`'unsafe-eval'` in production `script-src` or `style-src`), `Strict-Transport-Security`, `Permissions-Policy`, prompt sanitization, and bounded rate limiting on `/api/ai/*` and `/api/auth/*` (deriving IP from `x-vercel-forwarded-for`, honoring `x-real-ip`/`x-forwarded-for` only when `TRUSTED_PROXY=true`).
 
 ---
 
 ## Limitations
 
+- **Self-Signup Auto-Confirmation**: Self-registered accounts are auto-confirmed without email verification; residual risk is mitigated because new accounts receive `pharmacist` with `facility_id: null` and cannot view or mutate any facility until elevated by a `super_admin`.
 - **Demo Mode**: `DEMO_MODE` must remain off (`false` or unset) in production; in dedicated disposable demo environments (`DEMO_MODE=true`), a persistent `Demo session` banner is shown and destructive admin endpoints (`/api/seed`, `PATCH /api/admin/users`, `POST /api/medicines`) remain blocked.
 - **Rate Limiter Default**: When `UPSTASH_REDIS_REST_URL` / `UPSTASH_REDIS_REST_TOKEN` are unset, the rate limiter falls back to a bounded in-memory token bucket per server instance.
 - **Distance Estimation**: Straight-line Haversine distance does not account for road network conditions or mountain/rural terrain travel times.

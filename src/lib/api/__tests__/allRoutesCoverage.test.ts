@@ -665,9 +665,7 @@ describe('Full Route Handler Coverage', () => {
     expect(ingestBatchErr.status).toBe(200);
     expect(((await ingestBatchErr.json()) as { errorCount: number }).errorCount).toBe(3);
 
-    // Production signup requiresEmailConfirmation
-    const origEnv = process.env.NODE_ENV;
-    (process.env as Record<string, string | undefined>).NODE_ENV = 'production';
+    // Auto-confirmed signup returns lowest-privilege pharmacist role and null facility_id
     const signupPost = (await import('@/app/api/auth/signup/route')).POST;
     const prodSignup = await signupPost(
       new Request('http://localhost/api/auth/signup', {
@@ -679,9 +677,15 @@ describe('Full Route Handler Coverage', () => {
         }),
       })
     );
-    (process.env as Record<string, string | undefined>).NODE_ENV = origEnv;
     expect(prodSignup.status).toBe(200);
-    expect(((await prodSignup.json()) as { requiresEmailConfirmation: boolean }).requiresEmailConfirmation).toBe(true);
+    const signupBody = (await prodSignup.json()) as {
+      ok: boolean;
+      role: string;
+      facility_id: string | null;
+    };
+    expect(signupBody.ok).toBe(true);
+    expect(signupBody.role).toBe('pharmacist');
+    expect(signupBody.facility_id).toBeNull();
   });
 
   it('covers ai/simulate error & short prompt, ai/chat error fallback, and transfer PATCH non-complete transitions', async () => {

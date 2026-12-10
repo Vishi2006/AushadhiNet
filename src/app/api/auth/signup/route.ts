@@ -3,7 +3,6 @@ import { z } from 'zod';
 import { handleApiError, getClientIp, parseJsonBody } from '@/lib/api/http';
 import { AUTH_RATE_LIMIT, checkRateLimit } from '@/lib/api/rateLimit';
 import { createAdminClient } from '@/lib/supabase/admin';
-import { createClient } from '@/lib/supabase/server';
 
 const signupSchema = z
   .object({
@@ -26,7 +25,6 @@ export async function POST(request: Request) {
 
   try {
     const { email, password, fullName } = parsed.data;
-    const isDev = process.env.NODE_ENV === 'development';
     const admin = createAdminClient();
 
     // Always assign the lowest-privilege role and unassigned facility on self-signup.
@@ -68,31 +66,8 @@ export async function POST(request: Request) {
       );
     }
 
-    if (!isDev) {
-      return NextResponse.json({
-        ok: true,
-        requiresEmailConfirmation: true,
-        role: lowestRole,
-        facility_id: null,
-      });
-    }
-
-    const supabase = await createClient();
-    const { error: signInErr } = await supabase.auth.signInWithPassword({
-      email,
-      password,
-    });
-
-    if (signInErr) {
-      return NextResponse.json(
-        { error: 'Account created, please sign in' },
-        { status: 401 }
-      );
-    }
-
     return NextResponse.json({
       ok: true,
-      requiresEmailConfirmation: false,
       role: lowestRole,
       facility_id: null,
     });

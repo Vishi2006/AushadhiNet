@@ -275,7 +275,7 @@ describe('API Error & 404 Branches', () => {
           })
         )
       ).status
-    ).toBe(401);
+    ).toBe(200);
     (process.env as Record<string, string | undefined>).NODE_ENV = origNodeEnv;
     mockDbError = true;
 
