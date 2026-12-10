@@ -11,6 +11,21 @@ Public-health medicine supply chains across district hospitals, community health
 - **Live URL**: [https://aushadhi-net.vercel.app](https://aushadhi-net.vercel.app)
 - **One-Click Demo**: Visit `/login` and click any role card (`Super Admin`, `District CMO`, `Pharmacist`, `Network Coordinator`, or `Procurement Officer`) to launch a scoped demo session (when `DEMO_MODE=true`).
 
+**Why This Matters:** In district public-health networks, a single delayed stock transfer can leave a Primary Health Centre (PHC) out of essential medicines like ORS, insulin, or antibiotics for 4–7 days of supplier lead time, while nearby facilities simultaneously hold expiring batches. AushadhiNet pairs deterministic FEFO + min-cost redistribution with server-grounded AI briefs so coordinators act before stockouts occur.
+
+### Judge Quick Check (2 minutes)
+
+| What to verify | Where / how |
+|---|---|
+| **Live demo** | [https://aushadhi-net.vercel.app](https://aushadhi-net.vercel.app), then click any demo role on `/login` |
+| **Stockout prediction** | Dashboard → **Supply Intelligence** tab: days-left vs. lead time |
+| **FEFO / expiry** | Dashboard → **Inventory & Batches** tab: earliest-expiry first, wastage risk |
+| **Smart redistribution** | Dashboard → **Redistribution Center** tab: proposals with donor 14-day safety floor |
+| **Grounded AI explanation** | Open any proposal → **AI Explanation**: numbers are recomputed on the server |
+| **Security** | [docs/SECURITY.md](docs/SECURITY.md), `supabase/migrations/005`–`008`, `supabase/tests/` |
+| **Tests** | `npm ci && npm run test:coverage` (97 tests across 21 files) |
+| **Accessibility** | `npm run lint` (`jsx-a11y`) and `src/components/__tests__/a11y.test.tsx` (`axe-core`) |
+
 ### Criteria to Evidence
 
 | Criterion | Implementation | Verification / Tests |
