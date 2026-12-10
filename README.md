@@ -64,6 +64,19 @@ AushadhiNet separates **deterministic quantitative computation** from **optional
 
 ---
 
+## Problem to Code Map
+
+| Problem Need | Feature | Files |
+|---|---|---|
+| **Pre-stockout prediction & days-left vs lead time** | 60/40 WMA burn rate, 14-day ML ridge forecast, lead-time + buffer alerts | [forecast.ts](src/lib/engine/forecast.ts), [mlForecast.ts](src/lib/engine/mlForecast.ts), [config.ts](src/lib/engine/config.ts) |
+| **Essential medicine prioritization** | Facility-medicine criticality ranking (`CRITICAL` / `WARNING` / `HEALTHY`) | [forecast.ts](src/lib/engine/forecast.ts), [SupplyIntelligenceTab.tsx](src/components/dashboard/SupplyIntelligenceTab.tsx) |
+| **FEFO & expiry wastage prevention** | Earliest-expiry batch sorting, 30-day wastage risk & INR value at risk | [expiry.ts](src/lib/engine/expiry.ts), [InventoryBatchesTab.tsx](src/components/dashboard/InventoryBatchesTab.tsx) |
+| **Smart redistribution (14-day donor floor & cold chain)** | Min-cost Haversine solver with 14-day donor safety floor & `2°C–8°C` compatibility | [redistribution.ts](src/lib/engine/redistribution.ts), [transferMetrics.ts](src/lib/engine/transferMetrics.ts), [transfers/route.ts](src/app/api/transfers/route.ts) |
+| **Procurement drafts** | Post-redistribution deficit aggregation & `OrderQty >= 0` PO drafts | [procurement.ts](src/lib/engine/procurement.ts), [procurement/route.ts](src/app/api/procurement/route.ts) |
+| **Grounded AI explanations** | Numeric/entity grounding validator with deterministic template fallback | [grounding.ts](src/lib/ai/grounding.ts), [explainFallback.ts](src/lib/ai/explainFallback.ts), [ai/explain/route.ts](src/app/api/ai/explain/route.ts) |
+
+---
+
 ## Setup
 
 1. Install dependencies:
